@@ -1,3 +1,4 @@
+import {configureGraphics} from './browser-profile.mjs';
 /**
  * End-to-end smoke test: boots the real production build in Chromium (WebGL via
  * SwiftShader), then drives the game exactly as a player would — touch joystick,
@@ -10,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, existsSync, globSync, readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const APP_URL = 'http://localhost:4173/';
+const APP_URL = 'http://127.0.0.1:4173/';
 const SHOTS = new globalThis.URL('./screenshots/', import.meta.url).pathname;
 const results = [];
 let consoleErrors = [];
@@ -36,7 +37,7 @@ async function main() {
   }
   mkdirSync(SHOTS, { recursive: true });
 
-  const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--host'], {
+  const server = spawn('npx', ['vite', 'preview', '--port', '4173', '--host', '127.0.0.1'], {
     stdio: 'ignore', detached: true,
   });
   const up = await waitForServer(APP_URL);
@@ -58,12 +59,15 @@ async function main() {
   // ------------------------------------------------ phone context (landscape)
   const phone = await browser.newContext({
     ...devices['Pixel 5 landscape'],
+    ...(process.env.SAEED_SOFTWARE === '1' ? {deviceScaleFactor:1} : {}),
     hasTouch: true, isMobile: true,
   });
   const page = await phone.newPage();
+  page.setDefaultTimeout(65000);
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
 
+  await configureGraphics(page);
   await page.goto(APP_URL, { waitUntil: 'load' });
   await sleep(1200);
 
@@ -73,6 +77,9 @@ async function main() {
   await page.screenshot({ path: `${SHOTS}01-splash.png` });
 
   await page.locator('#splash').tap();
+  await page.waitForSelector('#story:not(.hidden)');
+  ok('first visit shows the story',await page.isVisible('#story'));
+  await page.locator('#story-skip').tap();
   await sleep(500);
   ok('main menu opens from splash', await page.isVisible('#menu'));
   ok('the splash tap does not fall through onto a menu button',
@@ -192,7 +199,7 @@ async function main() {
       { pointerId: 1, clientX: x, clientY: y, bubbles: true })), [jx, jy - i * 9]);
     await sleep(70);
   }
-  await sleep(500);
+  await page.waitForFunction(p => { const q = globalThis.SAEED.game.player.pos; return Math.hypot(q.x-p.x,q.z-p.z)>1.5; }, before);
   const afterJoy = await page.evaluate(() => ({ ...globalThis.SAEED.game.player.pos }));
   const moved = Math.hypot(afterJoy.x - before.x, afterJoy.z - before.z);
   ok('virtual joystick moves Saeed', moved > 1.5, `moved ${moved.toFixed(2)}m`);
@@ -211,7 +218,7 @@ async function main() {
       await sleep(40);
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await sleep(250);
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   };
   const vp = page.viewportSize();
   // open screen between the minimap and the button cluster
@@ -266,7 +273,7 @@ async function main() {
     const sel = `[data-action="${action}"]`;
     const b = await page.locator(sel).boundingBox();
     await page.dispatchEvent(sel, 'pointerdown', { pointerId: 3, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2, isPrimary: true, pointerType: 'touch', bubbles: true });
-    await sleep(120);
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, bubbles: true })));
     await sleep(120);
   };
@@ -275,7 +282,7 @@ async function main() {
     const p = globalThis.SAEED.game.player;
     return p.pos.y > 0.05 || p.vel.y > 0.5 || !p.grounded;
   }));
-  await sleep(900);
+  await page.waitForFunction(() => globalThis.SAEED.game.player.grounded);
   await tapBtn('crouch');
   ok('CROUCH button lowers Saeed', await page.evaluate(() => globalThis.SAEED.game.player.crouching));
   await tapBtn('crouch');
@@ -295,7 +302,7 @@ async function main() {
   ok('RELOAD button starts a reload', await page.evaluate(() =>
     globalThis.SAEED.game.player.inventory.weapon.reloading
     || globalThis.SAEED.game.player.inventory.weapon.mag === 30));
-  await sleep(2200);
+  await page.waitForFunction(() => !globalThis.SAEED.game.player.inventory.weapon.reloading);
 
   // ---------- aim assist (touch only) ----------
   const assist = await page.evaluate(async () => {
@@ -308,27 +315,35 @@ async function main() {
     const onTarget = Math.atan2(-(bot.pos.x - g.player.pos.x), -(bot.pos.z - g.player.pos.z));
     const enabledAtStart = g.aimAssistEnabled;
 
-    // Aim slightly off target and see whether the assist closes the gap. The bot
-    // charges the player the moment it sees them, so pin it in place for the
-    // measurement — otherwise this measures the bot running, not the assist.
+    // Compare identical amounts of simulation time. Slow software rendering
+    // can advance only two clamped frames in 700 ms of wall time.
+    const input = globalThis.SAEED.input.state;
+    const wasAiming = input.aim;
+    const playerAiming = g.player.aiming;
     const measure = async (enabled) => {
       g.aimAssistEnabled = enabled;
       g.player.yaw = onTarget + 0.10;
-      g.player.aiming = true;
-      globalThis.SAEED.input.state.aim = true;
-      const pin = setInterval(() => {
+      g.player.pitch = 0;
+      g.player.aiming = input.aim = true;
+      const start = g.matchTime;
+      const deadline = performance.now() + 15000;
+      while (g.matchTime - start < 0.7) {
+        if (performance.now() > deadline) throw new Error('aim assist: game clock stalled');
         bot.pos.x = ARENA.x; bot.pos.z = ARENA.z; bot.pos.y = 0;
         g.player.pos.x = ARENA.x; g.player.pos.z = ARENA.z + 20; g.player.pos.y = 0;
-      }, 16);
-      await new Promise((r) => setTimeout(r, 700));
-      clearInterval(pin);
-      globalThis.SAEED.input.state.aim = false;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
       return Math.abs(g.player.yaw - onTarget);
     };
-    const withAssist = await measure(true);
-    const without = await measure(false);
-    g.aimAssistEnabled = enabledAtStart;
-    return { enabledAtStart, withAssist, without };
+    try {
+      const withAssist = await measure(true);
+      const without = await measure(false);
+      return { enabledAtStart, withAssist, without };
+    } finally {
+      input.aim = wasAiming;
+      g.player.aiming = playerAiming;
+      g.aimAssistEnabled = enabledAtStart;
+    }
   });
   ok('aim assist is on by default on a phone', assist.enabledAtStart);
   ok('aim assist pulls the crosshair onto a target', assist.withAssist < assist.without * 0.5,
@@ -741,22 +756,33 @@ async function main() {
 
   const fpp = await page.evaluate(async () => {
     const S = globalThis.SAEED, g = S.game;
+    // The visible third-person model is updated by the simulation, not by
+    // the setting itself. Require game progress instead of a wall-clock delay.
+    const waitForCameraFrames = async () => {
+      const start = g.matchTime;
+      const deadline = performance.now() + 15000;
+      while (g.matchTime - start < 0.2) {
+        if (performance.now() > deadline) throw new Error('camera: game clock stalled');
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    };
     S.settings.set('camera', 'fpp');
     S.startMatch();
     g.startMatch({ ground: true, drop: { ...g.map.spawns.player } });
     g._equipWeaponModel();
-    await new Promise((r) => setTimeout(r, 800));
-    const res = { model: g.playerView.root.visible, vm: !!g.viewModel?.root.visible, eye: g.cam.eyeMode,
+    await waitForCameraFrames();
+    const res = { octa: g.octa.root.visible, model: g.playerView.root.visible, vm: !!g.viewModel?.root.visible, eye: g.cam.eyeMode,
       reloadHidden: document.querySelector('[data-action="reload"]').classList.contains('ctx-off'),
       grenadeHidden: document.querySelector('[data-action="grenade"]').classList.contains('ctx-off') };
     S.settings.set('camera', 'tpp');
-    await new Promise((r) => setTimeout(r, 400));
+    await waitForCameraFrames();
     res.back = g.playerView.root.visible && !g.viewModel;
     S.goMenu();
     return res;
   });
   ok('first-person camera hides Saeed and shows the gun in hand', !fpp.model && fpp.vm && fpp.eye, JSON.stringify(fpp));
   ok('third person comes back from settings', fpp.back, JSON.stringify(fpp));
+  ok('OCTA stays out of first-person view', !fpp.octa, JSON.stringify(fpp));
   ok('a full magazine hides RELOAD and no frags hides the grenade button', fpp.reloadHidden && fpp.grenadeHidden, JSON.stringify(fpp));
   await sleep(300);
   await page.evaluate(() => globalThis.SAEED.startMatch());
@@ -783,7 +809,7 @@ async function main() {
   const nade = await page.evaluate(async () => {
     const S = globalThis.SAEED, g = S.game, p = g.player;
     g.freezeBots = true;
-    // an open patch of ground: nothing solid within 16 m
+    // Use an open patch with enough clearance for the entire throw.
     let spot = null;
     for (let i = 0; i < 20000 && !spot; i++) {
       const x = (Math.random() * 2 - 1) * 200, z = (Math.random() * 2 - 1) * 200;
@@ -801,7 +827,9 @@ async function main() {
     bot.pos.x = land.x + 1; bot.pos.z = land.z; bot.health.value = 60;
     const kills0 = g.stats.grenadeKills;
     S.input.state.grenade = false;
-    await new Promise((r) => setTimeout(r, 120));
+    const releasedAt = performance.now();
+    while (p.inventory.grenades === 2 && performance.now() - releasedAt < 10000)
+      await new Promise((frame) => requestAnimationFrame(frame));
     const flying = g.grenades.length;
     // software rendering runs game time slower than the wall clock: wait on the fuse itself
     const t0 = performance.now();
@@ -924,12 +952,14 @@ async function main() {
   // ------------------------------------------------ desktop context
   const desk = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const dpage = await desk.newPage();
+  dpage.setDefaultTimeout(65000);
   const deskErrors = [];
   dpage.on('pageerror', (e) => deskErrors.push(e.message));
   dpage.on('console', (m) => { if (m.type() === 'error') deskErrors.push(m.text()); });
+  await configureGraphics(dpage);
   await dpage.goto(APP_URL, { waitUntil: 'load' });
   await sleep(900);
-  await dpage.click('#splash');
+  await dpage.click('#splash');await dpage.click('#story-skip');
   await dpage.evaluate(() => globalThis.SAEED.setDrop({ ...globalThis.SAEED.game.map.spawns.player }));
   await dpage.click('#btn-play');
   await sleep(900);
@@ -959,19 +989,19 @@ async function main() {
   // crouch, fire and reload are disabled mid-air by design: land first
   await dpage.waitForFunction(() => { const p = globalThis.SAEED.game.player; return !p.dropping && !p.inPlane; }, null, { timeout: 180000 }).catch(() => {});
   await dpage.keyboard.press('KeyC');
-  await sleep(200);
+  await dpage.waitForFunction(() => globalThis.SAEED.game.player.crouching);
   ok('desktop C toggles crouch', await dpage.evaluate(() => globalThis.SAEED.game.player.crouching));
   await dpage.keyboard.press('KeyC');
 
   const dMag = await dpage.evaluate(() => globalThis.SAEED.game.player.inventory.weapon.mag);
   await dpage.evaluate(() => { globalThis.SAEED.input.state.fire = true; });
-  await sleep(250);
+  await dpage.waitForFunction(mag => globalThis.SAEED.game.player.inventory.weapon.mag < mag, dMag);
   await dpage.evaluate(() => { globalThis.SAEED.input.state.fire = false; });
   ok('desktop fire spends ammo',
     await dpage.evaluate(() => globalThis.SAEED.game.player.inventory.weapon.mag) < dMag);
 
   await dpage.keyboard.press('KeyR');
-  await sleep(200);
+  await dpage.waitForFunction(() => globalThis.SAEED.game.player.inventory.weapon.reloading);
   ok('desktop R reloads', await dpage.evaluate(() =>
     globalThis.SAEED.game.player.inventory.weapon.reloading));
 

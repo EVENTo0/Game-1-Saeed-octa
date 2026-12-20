@@ -28,7 +28,7 @@ export class Player {
     this.height = P.height;
     this.speed = 0;
     this.moving = false;
-    this.healTimer = 0;
+    this.cancelHeal();
     this.dropping = false;
     this.inPlane = false;
     this.chute = false;
@@ -196,7 +196,7 @@ export class Player {
 
   /** Armour soaks a share of each hit until it runs out. Returns health lost. */
   takeDamage(amount, t = 0) {
-    this.healTimer = 0;
+    this.cancelHeal();
     const inv = this.inventory;
     if (inv.armor > 0 && amount > 0) {
       const soaked = Math.min(inv.armor, amount * CONFIG.armor.absorb);
@@ -206,12 +206,21 @@ export class Player {
     return this.health.damage(amount, t);
   }
   beginHeal() {
-    if (this.healTimer > 0) return false;
+    if (this.healing) return false;
     if (this.health.value >= this.health.max) return false;
     if (!this.inventory.useMedkit()) return false;
+    this.healing = true;
     this.healTimer = CONFIG.match.medkitUseTime;
     return true;
   }
-  /** Called when healTimer completes — returns healed amount. */
-  finishHeal() { return this.health.heal(CONFIG.match.medkitHeal); }
+  cancelHeal() {
+    this.healing = false;
+    this.healTimer = 0;
+  }
+  // Damage also zeros the timer. Only a pending kit can complete, once.
+  finishHeal() {
+    if (!this.healing || this.healTimer > 0) return 0;
+    this.healing = false;
+    return this.health.heal(CONFIG.match.medkitHeal);
+  }
 }

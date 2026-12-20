@@ -1,3 +1,4 @@
+import {pads,checkpoint} from '../meta/season.js';
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { EventBus } from './events.js';
@@ -259,8 +260,14 @@ export class Game {
     this.mansourAnim = new ProceduralAnimator(this.mansour.rig);
     const ms = this.map.spawns.npcMansour;
     this.mansour.root.position.set(ms.x, 0, ms.z);
-    this.mansour.root.rotation.y = 2.2 + Math.PI;
+    this.mansour.root.rotation.y = 2.2;
     this.scene.add(this.mansour.root);
+    const { coffeeDallah: prop } = this.map.spawns;
+    this.storyDallah = new THREE.Mesh(this.lootView.dallahGeo, this.lootView.dallahMat);
+    this.storyDallah.position.set(prop.x, 0.09, prop.z);
+    this.storyDallah.rotation.y = -0.55;
+    this.storyDallah.visible = false;
+    this.scene.add(this.storyDallah);
 
     this.botViews = [];
 
@@ -299,6 +306,7 @@ export class Game {
    *   the flight path shown in the lobby; ground: skip the plane (dev/test).
    */
   startMatch(opts = {}) {
+    this._autoAt = -Infinity;
     this.matchTime = 0;
     this.cinematic = null;
     this.timeScale = 1;
@@ -351,7 +359,23 @@ export class Game {
     this.grenades.length = 0;
     this._aimingGrenade = false;
     this._warnedGrenades = new WeakSet();
-    this._placeDallah();
+    this.mansourNear = false;
+    this._placeDallah(opts.coffee);
+    this.signalIndex=opts.signal?0:null;
+    if(!this.crystals){
+      this.crystals=pads.map(({x,z})=>{
+        const node=new THREE.Group();
+        const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.57),new THREE.MeshStandardMaterial({color:0x92ffee,emissive:0x00ddc3,emissiveIntensity:1.35,flatShading:true}));
+        gem.scale.y=1.42;node.add(gem);
+        const ring=new THREE.Mesh(new THREE.TorusGeometry(.94,.046,6,36),new THREE.MeshBasicMaterial({color:0x6bfff3}));
+        ring.rotation.x=Math.PI/2;ring.position.y=-.87;node.add(ring);
+        const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.16,.38,6,10),new THREE.MeshBasicMaterial({color:0x36fff1,transparent:true,opacity:.17,depthWrite:false}));
+        shaft.position.y=2.6;node.add(shaft);
+        node.position.set(x,1.1,z);this.scene.add(node);return node;
+      });
+    }
+    for(const obj of this.crystals)obj.visible=!!opts.signal;
+    if(opts.signal){this.player.yaw=-Math.PI/2;this.player.pitch=-.1;}
 
     // Start with a sidearm-grade rifle so the first 10 seconds are playable
     this.player.inventory.addWeapon('OCTA_AR');
@@ -390,6 +414,7 @@ export class Game {
     this.botViews.forEach(({ view }) => { view.root.visible = true; });
 
     this.state = MatchState.PLAYING;
+    if(opts.signal)this._spreadBotsFrom(this.player.pos,0);
     this.events.emit('match:start');
   }
 
@@ -401,12 +426,12 @@ export class Game {
    * Uncle Mansour's side quest: his dallah (coffee pot) is somewhere on the
    * island. Bring it back to him for a reward. A different location each match.
    */
-  _placeDallah() {
+  _placeDallah(coffee = false) {
     const pois = (this.map.pois ?? []).filter((p) => p.id !== 'village');
-    const poi = pois[Math.floor(this.rng() * pois.length)];
+    const poi = coffee ? this.map.pois.find(p => p.id === "village") : pois[Math.floor(this.rng() * pois.length)];
     this.quest = { state: 'find', poi: poi?.id ?? null, item: null };
     if (!poi) return;
-    let spot = null;
+    let spot = coffee ? this.map.spawns.coffeeDallah : null;
     for (let i = 0; i < 30 && !spot; i++) {
       const a = this.rng() * Math.PI * 2, d = this.rng() * poi.r * 0.6;
       const x = poi.x + Math.cos(a) * d, z = poi.z + Math.sin(a) * d;
@@ -423,6 +448,7 @@ export class Game {
 
   /** Where the quest points now: the dallah, then Mansour. Null when done. */
   questTarget() {
+    if(this.signalIndex!=null && pads[this.signalIndex])return {...pads[this.signalIndex],kind:'signal'};
     const q = this.quest;
     if (!q || q.state === 'done') return null;
     if (q.state === 'find') return q.item && !q.item.taken ? { x: q.item.x, z: q.item.z, kind: 'dallah' } : null;
@@ -438,8 +464,7 @@ export class Game {
     inv.addGrenade(2);
     inv.addMedkit();
     this.player.health.heal(this.player.health.max);
-    this.hud.banner(this.i18n.t('coffeeDone'), this.i18n.t('coffeeReward'));
-    this.hud.mansourLine?.(this.i18n.t('mansourThanks'));
+    this.hud.showMansour(true, 'done');
     this.audio.victory();
     this.octaMood = 3;
     this.events.emit('quest:done');
@@ -557,7 +582,7 @@ export class Game {
     const p = this.player;
     p.vehicle = b; b.driver = 'player';
     p.yaw = b.yaw; p.pitch = -0.18;
-    this._healing = false; p.healTimer = 0;
+    p.cancelHeal();
     this.audio.pickup();
     this.events.emit('vehicle:enter');
   }
@@ -617,13 +642,13 @@ export class Game {
    * After touchdown, keep the landing fair: at most one bot within 60 m, the
    * rest move to locations further out (they have not been seen yet).
    */
-  _spreadBotsFrom(p) {
+  _spreadBotsFrom(p,allowedNearby=1) {
     const cands = this.map.spawns.botCandidates ?? [];
     let near = 0;
     for (const b of this.bots) {
       if (!b.alive) continue;
       if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) >= 60) continue;
-      if (near++ === 0) continue;                         // one rival nearby is fair game
+      if (near++ < allowedNearby) continue;                         // one rival nearby is fair game
       const far = cands.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) > 110
         && !this.bots.some((o) => o !== b && Math.hypot(o.pos.x - c.x, o.pos.z - c.z) < 20));
       const c = far[Math.floor(this.rng() * far.length)];
@@ -792,8 +817,7 @@ export class Game {
 
     // --- healing ---
     if (input.use) this._tryHeal();
-    if (this._healing && this.player.healTimer <= 0) {
-      this._healing = false;
+    if (this.player.healing && this.player.healTimer <= 0) {
       const healed = this.player.finishHeal();
       if (healed > 0) {
         this.audio.heal();
@@ -807,7 +831,7 @@ export class Game {
     // Auto pick-up (Settings, on by default): supplies go straight into the
     // bag; weapons still wait for a tap unless a slot is free.
     const nl = this.nearbyLoot;
-    if (this.autoPickup && nl && !interact && this.matchTime - (this._autoAt ?? -9) > 0.25) {
+    if (this.autoPickup && nl && !interact && this.matchTime - this._autoAt > 0.25) {
       const inv = p.inventory;
       const supply = ['ammo', 'medkit', 'armor', 'grenade', 'dallah'].includes(nl.type);
       if (supply || (nl.type === 'weapon' && inv.slots.length < inv.maxSlots && !inv.slots.some((x) => x.id === nl.weaponId))) {
@@ -886,9 +910,25 @@ export class Game {
       if (!this.player.alive) this._lose();
     }
 
+    if(this.signalIndex!=null && this.signalIndex<pads.length && p.alive){
+      const step=this.signalIndex;
+      for(let i=step;i<pads.length;i++){
+        const gem=this.crystals[i];gem.rotation.y=this.time*1.8;gem.position.y=1.15+.13*Math.sin(this.time*2.6+i);
+        gem.scale.setScalar(step===i?1:.66);
+      }
+      this.signalIndex=checkpoint(step,p.pos);
+      if(this.signalIndex!==step){
+        this.crystals[step].visible=false;
+        this.audio.pickup();this.octaMood=1;
+        if(this.signalIndex===pads.length){
+          p.inventory.addMedkit();this.events.emit('signal:done');
+        }
+      }
+    }
     // --- Uncle Mansour ---
     const ms = this.map.spawns.npcMansour;
-    const near = Math.hypot(this.player.pos.x - ms.x, this.player.pos.z - ms.z) < 6;
+    const near = p.alive && p.grounded && !p.inPlane && !p.dropping && !p.vehicle && p.pos.y < 1.2 &&
+      !(this.signalIndex!=null && this.signalIndex<pads.length) && Math.hypot(this.player.pos.x - ms.x, this.player.pos.z - ms.z) < 6;
     if (near !== this.mansourNear) {
       this.mansourNear = near;
       this.hud.showMansour(near, this.quest?.state);
@@ -912,7 +952,7 @@ export class Game {
     root.position.set(p.pos.x, p.pos.y, p.pos.z);
     const lobby = this.state === MatchState.IDLE;
     // lobby turntable; otherwise the model faces away from the chase camera
-    root.rotation.y = lobby ? this.time * 0.35 : p.yaw + Math.PI;
+    root.rotation.y = lobby ? Math.PI - .18 + (this.reducedMotion ? 0 : .07 * Math.sin(this.time * .57)) : p.yaw + Math.PI;
     if (this.state === MatchState.LOST && this.killer) {
       // kill-cam: swing the chase camera round to look at whoever got Saeed
       const k = this.killer.pos;
@@ -948,6 +988,7 @@ export class Game {
       vm.position.set(0.17 - ads * 0.17, -0.17 + ads * 0.065 + bob, -0.36 + this._vmKick * 0.05);
       vm.rotation.x = this._vmKick * 0.12;
     }
+    if (this.weaponMesh) this.weaponMesh.root.visible = !lobby;
     if (p.vehicle) root.rotation.y = p.vehicle.yaw + Math.PI;
     // buggies (distance-culled like the bots) and grenades in flight
     const cpos = this.cam.camera.position;
@@ -992,7 +1033,7 @@ export class Game {
       // distance cull: past the fog a character is a few pixels and ~15 draw calls
       const cp = this.cam.camera.position;
       const camDist = Math.hypot(bot.pos.x - cp.x, bot.pos.z - cp.z);
-      bv.view.root.visible = camDist < Math.min(120, this.scene.fog.far * 0.75);
+      bv.view.root.visible = !lobby && camDist < Math.min(120, this.scene.fog.far * 0.75);
       // shadows only up close, where they read; each one is another draw call
       const shadow = camDist < 40;
       if (bv.shadow !== shadow) { bv.shadow = shadow; bv.view.root.traverse((o) => { if (o.isMesh) o.castShadow = shadow; }); }
@@ -1012,12 +1053,16 @@ export class Game {
 
     // Mansour idles
     this.mansourAnim.update(dt, { speed: 0 });
+    this.mansour.pot.visible = lobby ? this.cinematic?.panel === 0 : this.quest?.state === 'done';
+    this.storyDallah.visible = this.cinematic?.panel === 2;
+    this.lootView.group.visible = !lobby;
 
     this.zoneVisual.update(this.zone);
     this.lootView.sync(this.loot.items);
     this.lootView.update(dt, this.time, this.player.pos);
     this.effects.update(dt);
-    this.lobbyLight.visible = this.state === MatchState.IDLE;
+    this.lobbyLight.visible = lobby && !this.cinematic;
+    if (!this.cinematic && this.cam.camera.view?.enabled) this.cam.camera.clearViewOffset();
     if (this.cinematic) this._cinematicCamera(dt);
     else if (this.state === MatchState.IDLE) this._showcaseCamera();
     else if (this.state === MatchState.WON) this._victoryCamera(dt);
@@ -1034,15 +1079,24 @@ export class Game {
     this.scenery.update(dt, this.cam.camera, this.time);
   }
 
-  /** Story shots: glide the camera to a framed position and hold. */
+  /** Each panel cuts to its own composition, then holds a slow camera move. */
   _cinematicCamera(dt) {
-    const c = this.cam.camera, k = this.cinematic;
-    const a = Math.min(1, dt * 1.6);
-    if (!k.started) { c.position.set(k.pos.x, k.pos.y, k.pos.z); k.started = true; k.cur = { ...k.look }; }
-    c.position.x += (k.pos.x - c.position.x) * a; c.position.y += (k.pos.y - c.position.y) * a; c.position.z += (k.pos.z - c.position.z) * a;
-    k.cur.x += (k.look.x - k.cur.x) * a; k.cur.y += (k.look.y - k.cur.y) * a; k.cur.z += (k.look.z - k.cur.z) * a;
-    c.fov = 50; c.updateProjectionMatrix();
-    c.lookAt(k.cur.x, k.cur.y, k.cur.z);
+    const camera = this.cam.camera, shot = this.cinematic;
+    shot.elapsed += dt;
+    const progress = this.reducedMotion ? 0 : Math.min(1, shot.elapsed / 12);
+    camera.position.copy(shot.from).lerp(shot.to, progress * progress * (3 - 2 * progress));
+    camera.lookAt(shot.focus);
+    const w = innerWidth, h = innerHeight;
+    // Keep the focal point clear of the dialogue card in either reading direction.
+    const x = w >= 600 && w > h ? (this.i18n.rtl ? 1 : -1) * Math.min(w * .215, 240) : 0;
+    const y = x ? 0 : h * .17;
+    const v = camera.view;
+    if (!v?.enabled || v.fullWidth !== w || v.fullHeight !== h || v.offsetX !== x || v.offsetY !== y)
+      camera.setViewOffset(w, h, x, y, w, h);
+    if (camera.fov !== shot.fov) {
+      camera.fov = shot.fov;
+      camera.updateProjectionMatrix();
+    }
   }
 
   /** Victory: a slow orbit round Saeed while OCTA celebrates. */
@@ -1055,19 +1109,19 @@ export class Game {
     c.lookAt(p.x, p.y + 1.1, p.z);
   }
 
-  /** Story camera shots, by panel. */
+  /** Story camera shots, in reading order. */
   storyShot(i) {
-    const v = this.map.pois.find((x) => x.id === 'village') ?? { x: -160, z: -170 };
-    const town = this.map.pois.find((x) => x.id === 'town') ?? { x: 0, z: -165 };
-    const m = this.map.spawns.npcMansour, s = this.player.pos;
+    const { npcMansour: m, showcase: s, coffeeDallah: d } = this.map.spawns;
     const shots = [
-      { pos: { x: v.x + 22, y: 7, z: v.z + 24 }, look: { x: v.x - 2, y: 2.5, z: v.z - 2 } },
-      { pos: { x: 40, y: 190, z: 330 }, look: { x: 0, y: 0, z: -20 } },
-      { pos: { x: town.x + 20, y: 9, z: town.z + 34 }, look: { x: town.x, y: 4, z: town.z } },
-      { pos: { x: m.x + 2.6, y: 1.8, z: m.z + 3.4 }, look: { x: m.x, y: 1.4, z: m.z } },
-      { pos: { x: s.x - 1.4, y: 1.5, z: s.z + 3.2 }, look: { x: s.x, y: 1.25, z: s.z } },
+      [[s.x + 1.25, 2.25, s.z - 8.6], [s.x + .7, 2.1, s.z - 7.7], [s.x - 1, 1.45, s.z + .8], 42],
+      [[40, 190, 330], [25, 175, 310], [0, 0, -20], 50],
+      [[d.x + 0.75, 0.55, d.z - 1.4], [d.x + 0.5, 0.46, d.z - 1.15], [d.x, 0.15, d.z], 40],
+      [[m.x + 2.6, 1.65, m.z - 3.1], [m.x + 1.8, 1.6, m.z - 2.8], [m.x, 1.28, m.z], 34],
+      [[s.x + 1, 1.65, s.z - 4.4], [s.x + 1.45, 1.55, s.z - 4.1], [s.x - 0.38, 1.15, s.z], 36],
     ];
-    this.cinematic = shots[Math.max(0, Math.min(shots.length - 1, i))];
+    const [from, to, focus, fov] = shots[i];
+    this.cinematic = { from: new THREE.Vector3(...from), to: new THREE.Vector3(...to),
+      focus: new THREE.Vector3(...focus), fov, elapsed: 0, panel: i };
   }
 
   /** Lobby framing: Saeed on a slow turntable, offset away from the menu panel. */
@@ -1077,21 +1131,20 @@ export class Game {
     const side = this.i18n?.rtl ? 1 : -1;      // panel sits on the start side
     c.fov = 40;
     c.updateProjectionMatrix();
-    c.position.set(p.x - side * 1.1, p.y + 1.45, p.z + 4.3);
-    c.lookAt(p.x - side * 0.05 + side * 0.95, p.y + 1.0, p.z);
+    c.position.set(p.x - side * 1.1, p.y + 1.45, p.z + 3.95);
+    c.lookAt(p.x + side * 0.14, p.y + 1.0, p.z);
     this.lobbyLight.position.set(p.x - side * 2, p.y + 3, p.z + 5);
     this.lobbyLight.target.position.set(p.x, p.y + 1, p.z);
   }
 
   _updateOcta(dt) {
     const p = this.player;
-    this.octa.root.visible = !(this.cam.eyeMode && this.state === MatchState.PLAYING);
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
     const right = { x: cos, z: -sin };
     const fwd = { x: -sin, z: -cos };
     // Keep OCTA off the aiming shoulder and behind the player, otherwise the
     // companion sits exactly where the over-the-shoulder camera is looking.
-    const side = p.aiming ? -1.7 : -1.15;
+    const side = this.state === MatchState.IDLE ? -0.74 : p.aiming ? -1.7 : -1.15;
     const back = p.aiming ? -1.3 : -0.7;
     const tx = p.pos.x + right.x * side + fwd.x * back;
     const tz = p.pos.z + right.z * side + fwd.z * back;
@@ -1102,7 +1155,10 @@ export class Game {
     o.position.y = damp(o.position.y, ty, 6, dt);
     this.octaMood = Math.max(0, this.octaMood - dt);
     const celebrating = this.state === MatchState.WON || this.octaMood > 0;
-    o.rotation.y += dt * (celebrating ? 5.5 : 0.6);
+    if(celebrating)o.rotation.y+=dt*5.5;
+    else o.rotation.y+=Math.atan2(Math.sin(p.yaw-o.rotation.y),Math.cos(p.yaw-o.rotation.y))*(1-Math.exp(-5*dt));
+    this.octa.rig.head.rotation.z=.105*Math.sin(this.time*1.85);
+    this.octa.rig.head.scale.y=1.10+.045*Math.cos(this.time*3.5);
     const wig = celebrating ? 0.6 : 0.22;
     this.octa.rig.tentacles.forEach((t, i) => {
       t.rotation.x = Math.sin(this.time * (celebrating ? 9 : 3) + i) * wig;
@@ -1110,7 +1166,9 @@ export class Game {
     });
     const baseScale = p.aiming ? 0.72 : 1;
     this.octa.root.scale.setScalar(celebrating ? baseScale + Math.sin(this.time * 12) * 0.08 : baseScale);
-    o.visible = this.player.alive || this.state === MatchState.WON;
+    if (this.state === MatchState.IDLE) o.rotation.y = Math.PI - .2;
+    o.visible = !(this.cam.eyeMode && this.state === MatchState.PLAYING) &&
+      ![2,3].includes(this.cinematic?.panel) && (this.player.alive || this.state === MatchState.WON);
   }
 
   // ---------------------------------------------------------------- combat
@@ -1122,9 +1180,7 @@ export class Game {
     }
   }
   _tryHeal() {
-    if (this._healing) return;
     if (this.player.beginHeal()) {
-      this._healing = true;
       this.audio.reload();
       this.hud.toast(this.i18n.t('healing'));
     }
@@ -1320,7 +1376,6 @@ export class Game {
     }
     p.takeDamage(dmg, this.time);
     if (!p.alive) this.killer = bot;
-    this._healing = false;
     this.hud.flashDamage();
     this.hud.showDamageFrom(this._screenAngleTo(bot.pos));
     haptics.hitTaken();

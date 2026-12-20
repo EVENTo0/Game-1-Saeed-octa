@@ -186,19 +186,55 @@ export function buildWorld(map, { quality = 'med' } = {}) {
         }
       }
     }
-    // a dark door frame so entrances read from across a street
-    const dh = Math.min(2.4, b.h - 0.4);
-    if (b.door === 'n' || b.door === 's') boxMesh(matWindow, b.x, dh / 2, b.z + (b.door === 'n' ? -1 : 1) * (b.d / 2), 1.9, dh, 0.38);
-    else boxMesh(matWindow, b.x + (b.door === 'w' ? -1 : 1) * (b.w / 2), dh / 2, b.z, 0.38, dh, 1.9);
+    // Jambs and a lintel frame the collision gap without covering the entrance.
+    const width = 1.9, height = Math.min(2.4, b.h - 0.4);
+    const horizontal = b.door === 'n' || b.door === 's';
+    const x = horizontal ? b.x : b.x + (b.door === 'w' ? -1 : 1) * b.w / 2;
+    const z = horizontal ? b.z + (b.door === 'n' ? -1 : 1) * b.d / 2 : b.z;
+    for (const side of [-1, 1]) {
+      const offset = side * (width / 2 + 0.08);
+      boxMesh(matWood, x + (horizontal ? offset : 0), height / 2, z + (horizontal ? 0 : offset),
+        horizontal ? 0.16 : 0.42, height, horizontal ? 0.42 : 0.16);
+    }
+    const lintelHeight = b.h - height;
+    boxMesh(styleMat[b.style] ?? matMud, x, height + lintelHeight / 2, z,
+      horizontal ? width + 0.32 : 0.46, lintelHeight, horizontal ? 0.46 : width + 0.32);
+
+    if (b.cafe) {
+      // The north-facing coffee house uses the same batched world materials.
+      const front = b.z - b.d / 2;
+      boxMesh(matStone, b.x, 0.016, front - 1.08, 8.4, 0.024, 2.3);
+      for (const side of [-1, 1]) {
+        const wing = b.x + side * 2.85;
+        boxMesh(matMudDark, wing, 1.55, front - 0.26, 1.62, 1.32, 0.20);
+        for (let rail = -2; rail <= 2; rail++) {
+          boxMesh(matWood, wing + rail * 0.27, 1.55, front - 0.39, 0.065, 1.24, 0.08);
+        }
+        boxMesh(matWood, wing, 0.82, front - 0.30, 1.75, 0.12, 0.38);
+        boxMesh(matWood, b.x + side * 4.15, 2.59, front - 1, 0.16, 0.17, 1.9);
+        boxMesh(matWood, b.x + side * 1.68, 3, front - 0.32, 0.08, 0.46, 0.12);
+      }
+      for (let i = -5; i <= 5; i++) {
+        const textile = i % 2 ? matCanopy[2] : matCanopy[0];
+        boxMesh(textile, b.x + i * 0.76, 2.69, front - 1.03, 0.76, 0.095, 1.75);
+        boxMesh(textile, b.x + i * 0.76, 2.57, front - 1.89, 0.76, 0.24, 0.08);
+      }
+      boxMesh(matWood, b.x, 3.05, front - 0.39, 3.55, 0.45, 0.16);
+      // Brass dallah silhouette above the awning marks the building from the square.
+      boxMesh(matCanopy[2], b.x, 3.04, front - 0.49, 0.27, 0.23, 0.04);
+      boxMesh(matCanopy[2], b.x, 3.17, front - 0.49, 0.11, 0.14, 0.04);
+      boxMesh(matCanopy[2], b.x - 0.2, 3.11, front - 0.49, 0.19, 0.07, 0.04);
+      boxMesh(matCanopy[2], b.x + 0.17, 3.07, front - 0.49, 0.10, 0.10, 0.04);
+    }
   }
 
   // ---------- props ----------
   const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 5.2, 6);
-  const palmLeafGeo = new THREE.ConeGeometry(1.5, 0.6, 5);
+  const palmLeafGeo = buildPalmFrond();
   const crateGeo = new THREE.BoxGeometry(1, 1, 1);
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
   const matPalmT = M(C.palmTrunk, 'wood', { normalScale: 0.7 });
-  const matPalmL = M(C.palmLeaf, null, { roughness: 0.78 });
+  const matPalmL = M(C.palmLeaf, null, { roughness: 0.78, material: { side: THREE.DoubleSide } });
   const sandbagGeo = new THREE.CapsuleGeometry(0.17, 0.62, 3, 6).rotateZ(Math.PI / 2);
   const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 10);
   const hayGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.7, 12);
@@ -209,14 +245,16 @@ export function buildWorld(map, { quality = 'med' } = {}) {
   const addPalm = (p) => {
     const g = new THREE.Group();
     const t = new THREE.Mesh(palmTrunkGeo, matPalmT);
-    t.position.y = 2.6; t.rotation.z = Math.sin(p.rot) * 0.06; t.castShadow = true;
+    t.position.y = 2.6;
+    t.rotation.z = Math.sin(p.rot) * 0.06;
     g.add(t);
-    for (let i = 0; i < 5; i++) {
-      const l = new THREE.Mesh(palmLeafGeo, matPalmL);
-      l.position.set(0, 5.1, 0);
-      l.rotation.set(0.8, (i / 5) * Math.PI * 2 + p.rot, 0);
-      l.scale.setScalar(0.9);
-      g.add(l);
+    const crownX = -Math.sin(t.rotation.z) * 2.6;
+    for (let i = 0; i < 8; i++) {
+      const leaf = new THREE.Mesh(palmLeafGeo, matPalmL);
+      leaf.position.set(crownX, 5.18, 0);
+      leaf.rotation.set(0, i * Math.PI / 4 + p.rot, i % 2 ? -0.35 : 0.12, 'YXZ');
+      leaf.scale.setScalar(i % 2 ? 0.86 : 1.05);
+      g.add(leaf);
     }
     g.position.set(p.x, 0, p.z);
     g.scale.setScalar(p.scale);
@@ -445,6 +483,30 @@ export function buildWorld(map, { quality = 'med' } = {}) {
       // textures are shared with the characters; the Game disposes them
     },
   };
+}
+
+/** Curved spine and individual leaflets, baked into the shared palm batch. */
+function buildPalmFrond() {
+  const points = [];
+  const height = (x) => 0.69 * x - 0.26 * x * x;
+  for (let i = 0; i < 8; i++) {
+    const x = i * 0.26;
+    const y = height(x);
+    const t = x + 0.26;
+    const width = 0.025 * (1 - i / 8);
+    points.push(x, y, -width, t, height(t), 0, x, y, width);
+    if (i === 0) continue;
+    const span = 0.57 * Math.sin(Math.PI * (i + 1) / 10);
+    for (const side of [-1, 1]) {
+      const tip = x + span * 0.86;
+      points.push(x - 0.17, height(x - 0.17), 0, x + 0.058, y, 0, tip, height(tip) - 0.08, side * span);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  // The statics merger projects world-space UVs for this material family.
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**

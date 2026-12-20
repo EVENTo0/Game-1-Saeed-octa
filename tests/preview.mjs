@@ -71,7 +71,7 @@ async function main() {
   await shot('شاشة البداية', 'Splash — Arabic first, EVENTO studio credit');
   check('boots without page errors', errors.length === 0, errors[0] ?? '');
 
-  await page.locator('#splash').tap(); await sleep(1200);
+  await page.locator('#splash').tap();await page.locator('#story-skip').tap(); await sleep(1200);
   await shot('الردهة', 'Lobby: Saeed on a turntable, level and XP, daily challenges, outfits, drop-zone map');
   check('lobby shows three daily challenges', await ev(() => document.querySelectorAll('#challenge-list .ch-row').length) === 3);
 

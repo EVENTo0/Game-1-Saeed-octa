@@ -281,11 +281,8 @@ export function simulateMatch(seed = 1, { skill = 0.55, style = 'aggressive', tr
     fireHeld = !!input.fire;
 
     // --- healing completion (mirrors Game.update) ---
-    if (player.healTimer <= 0 && brain._healing) {
-      brain._healing = false;
-      player.finishHeal();
-    }
-    if (input.use && player.beginHeal()) brain._healing = true;
+    if (player.healing && player.healTimer <= 0) player.finishHeal();
+    if (input.use) player.beginHeal();
 
     // --- loot ---
     if (input.interact) {
@@ -301,7 +298,6 @@ export function simulateMatch(seed = 1, { skill = 0.55, style = 'aggressive', tr
         if (!accurate || !player.alive) return;
         const dmg = botShotDamage(bot.weapon.def, dist);
         brain.stats.dmgFromBots += player.takeDamage(dmg, t);
-        brain._healing = false;
       },
       ...botCtxExtra,
     };

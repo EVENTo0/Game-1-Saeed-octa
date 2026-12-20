@@ -56,6 +56,7 @@
   <div id="coach-hint" class="hidden"></div>
   <div id="quest-chip" class="hud-chip hidden">
     <span class="q-ico">☕</span><span class="chip-label" id="quest-text"></span><span class="chip-value" id="quest-dist">0m</span>
+    <span id="quest-warning" data-i18n="questOutside" hidden>الهدف خارج المنطقة الآمنة</span>
   </div>
   <div id="speedo" class="hidden">
     <b id="speedo-v">0</b><small>km/h</small>
@@ -95,6 +96,7 @@
   <div id="mansour-bubble" class="hidden">
     <strong id="mansour-name">عم منصور</strong>
     <p id="mansour-line">يا سعيد... خل عنك البطولة، وين القهوة؟</p>
+    <small id="mansour-reward" hidden></small>
   </div>
 
   <!-- ============ TOUCH CONTROLS ============ -->
@@ -123,12 +125,24 @@
 
 <!-- ============ SPLASH ============ -->
 <div id="splash" class="screen overlay">
-  <div class="octa-mark">🐙</div>
+  <div class="splash-art">
+  <div class="eyebrow" dir="ltr">E V E N T O &nbsp; / &nbsp; S 0 1</div>
+  <svg class="crest"  viewBox="0 0 124 106" aria-hidden="true">
+<path d="M14 38 35 9 86 5 111 33 105 70 63 99 19 74Z" fill="#241446" stroke="#ffc45c" stroke-width="4"/>
+<path d="M39 57C22 20 87 3 91 41L90 58Q102 71 108 57Q112 83 85 73Q78 90 63 76Q50 92 38 72Q17 83 16 59Q28 70 39 57Z" fill="#9866ff"/>
+<path d="M39 37Q61 30 89 38L85 54Q63 64 41 53Z" fill="#20193b"/><path d="M47 41L58 46M80 41L69 46" stroke-width="6" stroke="#93fff8" stroke-linecap="round"/>
+<path d="M42 18 38 4 54 11 62 0 71 11 88 3 83 19Z" fill="#ffcd56"/></svg>
   <h1 class="brand">سعيد رويال</h1>
   <h2 class="brand-en">SAEED ROYALE</h2>
-  <p class="studio" data-i18n="studio">إيفينتو لتطوير المشاريع</p>
-  <p class="hint" id="splash-hint" data-i18n="tapToStart">اضغط للبدء</p>
+  <div class="theme33" data-i18n="tower">نداء البرج</div>
+  <p class="hint"  id="splash-hint" data-i18n="tapToStart">اضغط للبدء</p>
+  <button id="trailer33" data-i18n="teaser"></button>
+  </div>
 </div>
+<section id="film33" class="screen hidden">
+ <div id="filmTitles"><small dir="ltr">E V E N T O   /   S 0 1</small><strong></strong><span></span></div>
+ <button id="stopFilm" data-i18n="skip"></button><div id="filmProgress"></div>
+</section>
 
 <!-- ============ LOBBY ============ -->
 <div id="menu" class="screen lobby hidden">
@@ -148,6 +162,8 @@
       <span data-i18n="play">ابدأ</span>
       <small data-i18n="modeSolo">فردي · 10 لاعبين · جزيرة سعيد</small>
     </button>
+    <button class="menu-btn rally-btn" id="btn-rally"><i aria-hidden="true"></i><span data-i18n="rally">رالي الظفرة</span><small data-i18n="timeTrial">سباق الظل</small></button>
+    <button class="menu-btn" id="btn-season"><span data-i18n="missions">مهمات الموسم</span><b id="seal-count" dir="ltr"></b></button>
     <div class="lobby-row">
       <button class="menu-btn" id="btn-settings" data-i18n="settings">الإعدادات</button>
       <button class="menu-btn" id="btn-story" data-i18n="story">القصة</button>
@@ -157,33 +173,57 @@
       </div>
     </div>
     <p class="safe-note hidden" id="safe-note"></p>
-    <p class="version" id="app-version">v2.0</p>
+    <p class="version" id="app-version"></p>
   </div>
 
+  <button id="lobby-film" data-i18n="teaser"></button>
+  <button id="spin" aria-label="OCTA">⟳</button>
   <div class="lobby-side">
-    <section class="side-card">
-      <h3 data-i18n="challenges">تحديات اليوم</h3>
-      <div id="challenge-list" class="challenges"></div>
-    </section>
-    <section class="side-card">
-      <h3 data-i18n="outfit">الزي</h3>
-      <div id="skin-list" class="skin-list"></div>
-    </section>
     <section class="side-card">
       <h3 data-i18n="dropZone">موقع الهبوط</h3>
       <canvas id="drop-map" width="240" height="240" aria-label="drop zone map"></canvas>
-      <p class="drop-note" id="drop-note" data-i18n="dropHint">اضغط على الخريطة لاختيار موقع الهبوط</p>
+      <p class="drop-note" id="drop-note" role="status" data-i18n="dropHint">اضغط على الخريطة لاختيار موقع الهبوط</p>
+      <div class="drop-options">
+        <button type="button" id="drop-coffee" aria-pressed="false" data-i18n="coffeeRoute">مهمة القهوة</button>
+        <button type="button" id="drop-auto" data-i18n="dropAuto">هبوط تلقائي</button>
+      </div>
     </section>
+    <details class="side-card">
+      <summary data-i18n="outfit">الزي</summary>
+      <div id="skin-list" class="skin-list"></div>
+    </details>
+    <details class="side-card">
+      <summary data-i18n="challenges">تحديات اليوم</summary>
+      <div id="challenge-list" class="challenges"></div>
+    </details>
   </div>
 </div>
 
+<section id="season" class="screen hidden">
+ <div class="book33">
+  <header><div><small dir="ltr">OCTA &nbsp; / &nbsp; 01</small><h2 data-i18n="tower"></h2></div><b id="progress33" dir="ltr"></b><button id="home33" data-i18n="back"></button></header>
+  <div id="ribbon33"></div>
+  <div id="tasks33"></div>
+  <div class="rewards33"><strong data-i18n="colours"></strong><div id="dyes33"></div></div>
+  <small id="tip33" role="status"></small>
+ </div>
+</section>
+<div id="call33" role="status" hidden></div>
 <!-- ============ STORY ============ -->
 <div id="story" class="screen story hidden">
   <button class="story-skip" id="story-skip" data-i18n="skip">تخطي</button>
   <div class="story-card">
-    <div class="story-dots" id="story-dots"></div>
-    <p class="story-text" id="story-text"></p>
-    <button class="menu-btn primary story-next" id="story-next" data-i18n="next">التالي</button>
+    <div class="story-by" id="speaker33"></div>
+    <div class="story-dots" id="story-dots" aria-hidden="true"></div>
+    <div class="story-copy" aria-live="polite" aria-atomic="true">
+      <h2 id="story-heading"></h2>
+      <p class="story-text" id="story-text"></p>
+    </div>
+    <div class="story-actions">
+      <button class="menu-btn story-next hidden" id="story-back" data-i18n="back">رجوع</button>
+      <button class="menu-btn story-next hidden" id="story-night" data-i18n="night"></button>
+      <button class="menu-btn primary story-next" id="story-next" data-i18n="next">التالي</button>
+    </div>
   </div>
 </div>
 
@@ -192,6 +232,7 @@
   <div class="settings-card">
     <div class="set-head">
       <h2 data-i18n="settings">الإعدادات</h2>
+      <button class="menu-btn set-back" id="perf-open" data-i18n="perfTitle">قياس الأداء</button>
       <button class="menu-btn set-back" id="btn-settings-back" data-i18n="back">رجوع</button>
     </div>
     <div class="set-tabs" role="tablist"></div>
@@ -199,6 +240,20 @@
     <p class="diag" id="diag"></p>
   </div>
 </div>
+
+<dialog id="perf-dialog" aria-labelledby="perf-heading">
+  <h2 id="perf-heading" data-i18n="perfTitle">قياس الأداء</h2>
+  <p data-i18n="perfNote"></p>
+  <div class="perf-grid">
+    <section id="perf-match"></section>
+    <section id="perf-race"></section>
+  </div>
+  <div class="perf-buttons">
+    <button class="menu-btn primary" id="perf-export" data-i18n="perfSave"></button>
+    <button class="menu-btn" id="perf-reset" data-i18n="perfReset"></button>
+    <button class="menu-btn" id="perf-close" data-i18n="back"></button>
+  </div>
+</dialog>
 
 <!-- ============ HUD LAYOUT EDITOR ============ -->
 <div id="layout-editor" class="hidden">
@@ -263,6 +318,24 @@
   </div>
 </div>
 
+<section class="screen hidden" id="rr-root">
+  <div id="rr-card">
+    <div id="rr-kicker"></div><h2 id="rr-title"></h2>
+    <b id="rr-record"></b><p id="rr-summary"></p><p id="rr-instruction"></p>
+    <strong id="rr-target"></strong>
+    <button id="rr-ghost" hidden></button><span id="rr-ghost-help"></span>
+    <button id="rr-start"></button><div class="race-actions"><button id="rr-other"></button><button id="rr-exit"></button></div>
+  </div>
+  <div id="rr-driving" dir="ltr">
+    <div class="race-score"><span><span data-i18n="raceTime">الوقت</span> <b id="rr-time">0.00</b></span><span><span data-i18n="raceGates">البوابات</span> <b id="rr-gates"></b></span></div>
+    <div class="race-strip"><i id="rr-progress"></i></div>
+    <button id="rr-pause">Ⅱ</button>
+    <b id="rr-split" role="status" dir="auto" hidden></b><b id="rr-guide"></b><b id="rr-notice" role="status"></b>
+    <div class="drive-controls"><button data-drive="left" id="rr-left">◀</button><button data-drive="right" id="rr-right">▶</button></div>
+    <div class="gas-controls"><button data-drive="brake" id="rr-brake"></button><button data-drive="boost" id="rr-boost"></button></div>
+    <div class="race-speed"><b id="rr-speed"></b> km/h<div><i id="rr-fuel"></i></div></div>
+  </div>
+</section>
 <div id="confetti" aria-hidden="true"></div>
 <div id="rotate-hint" class="hidden"><span data-i18n="landscapeHint">أدر الجهاز أفقياً</span></div>
 <div id="fps-counter" class="hidden">0</div>

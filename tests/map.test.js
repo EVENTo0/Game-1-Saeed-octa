@@ -19,6 +19,15 @@ describe('map', () => {
     }
   });
 
+  it('keeps the coffee landing, dallah and lobby clear of solid geometry', () => {
+    const {coffeeDrop, coffeeDallah, showcase} = map.spawns;
+    for (const point of [coffeeDrop, coffeeDallah, showcase])
+      expect(blockedAt(point.x, point.z)).toBeUndefined();
+    const village = map.pois.find(p => p.id === 'village');
+    expect(Math.hypot(coffeeDallah.x - village.x, coffeeDallah.z - village.z)).toBeLessThan(village.r);
+    expect(Math.hypot(coffeeDallah.x - coffeeDrop.x, coffeeDallah.z - coffeeDrop.z)).toBeLessThan(10);
+  });
+
   it('has lots of buildings, loot and cover', () => {
     expect(map.buildings.length).toBeGreaterThanOrEqual(45);
     expect(map.lootSpots.length).toBeGreaterThanOrEqual(80);
@@ -59,6 +68,17 @@ describe('map', () => {
       const c = blockedAt(x, z, 0.3);
       expect(c, `door of ${b.style} building at ${b.x},${b.z} blocked by ${c?.tag}`).toBeUndefined();
     }
+  });
+
+  it('places the guided landing, the dallah and its return in the Oasis Village clearing', () => {
+    const village = map.pois.find((poi) => poi.id === 'village');
+    const { coffeeDrop, coffeeDallah, npcMansour, showcase } = map.spawns;
+    for (const point of [coffeeDrop, coffeeDallah, npcMansour, showcase]) {
+      expect(blockedAt(point.x, point.z)).toBeUndefined();
+      expect(Math.hypot(point.x - village.x, point.z - village.z)).toBeLessThan(village.r);
+    }
+    expect(Math.hypot(coffeeDrop.x - coffeeDallah.x, coffeeDrop.z - coffeeDallah.z)).toBeLessThan(12);
+    expect(map.buildings.filter((b) => b.cafe)).toHaveLength(1);
   });
 
   it('stairs climb in steps a player can take, up to the roof', () => {

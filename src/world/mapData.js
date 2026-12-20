@@ -26,10 +26,10 @@ function mulberry(seed) {
  * Hollow building with a doorway gap on one side, a solid roof you can stand
  * on, and optional outside stairs up to it. Returns colliders plus a
  * descriptor the view layer turns into geometry.
- * @param {{x:number,z:number,w:number,d:number,h:number,door:'n'|'s'|'e'|'w',style?:string,stairs?:boolean}} spec
+ * @param {{x:number,z:number,w:number,d:number,h:number,door:'n'|'s'|'e'|'w',style?:string,stairs?:boolean,cafe?:boolean}} spec
  */
 export function building(spec) {
-  const { x, z, w, d, h, door, style = 'mud', stairs = false } = spec;
+  const { x, z, w, d, h, door, style = 'mud', stairs = false, cafe = false } = spec;
   const t = 0.35;               // wall thickness
   const doorW = 1.9;
   const walls = [];
@@ -58,6 +58,16 @@ export function building(spec) {
   };
   ['n', 's', 'e', 'w'].forEach(spanWall);
 
+  const entryTop = Math.min(2.4, h - 0.4);
+  if (style !== 'tent') {
+    const horizontal = door === 'n' || door === 's';
+    wall(box(
+      horizontal ? x : x + (door === 'w' ? -halfW : halfW),
+      horizontal ? z + (door === 'n' ? -halfD : halfD) : z,
+      horizontal ? doorW : t, horizontal ? t : doorW, h, 'lintel', entryTop,
+    ));
+  }
+
   // Roof slab: its underside is at wall height, so people inside pass under it
   // and a parachute can land on top of it.
   const roof = box(x, z, w + 0.5, d + 0.5, h + 0.24, 'roof', h);
@@ -84,7 +94,7 @@ export function building(spec) {
       steps.push(s);
     }
   }
-  return { spec: { x, z, w, d, h, door, style }, walls: [...walls, roof, ...steps] };
+  return { spec: { x, z, w, d, h, door, style, cafe }, walls: [...walls, roof, ...steps] };
 }
 
 export function buildMap() {
@@ -237,7 +247,7 @@ export function buildMap() {
     [-14, -8, 9, 8, 3.4, 's'], [2, -14, 8, 8, 4.2, 'e'], [14, -6, 11, 9, 3.6, 'w'],
     [-12, 12, 8, 10, 4.0, 'n'], [4, 14, 10, 8, 3.2, 'n'], [18, -24, 9, 9, 4.6, 's'],
   ].forEach(([dx, dz, w, d, h, door], i) =>
-    add(building({ x: vil.x + dx, z: vil.z + dz, w, d, h, door, style: 'mud', stairs: i === 1 })));
+    add(building({ x: vil.x + dx, z: vil.z + dz, w, d, h, door, style: 'mud', stairs: i === 1, cafe: i === 4 })));
   colliders.push(box(vil.x - 1, vil.z - 1, 3.0, 3.0, 1.1, 'prop'));
   props.push({ kind: 'well', x: vil.x - 1, z: vil.z - 1, rot: 0, scale: 1 });
   [[-8, 0], [8, 2], [-6, -18], [10, -18], [-22, 4], [22, 8]].forEach(([dx, dz]) => palm(vil.x + dx, vil.z + dz, 1 + rng() * 0.3));
@@ -397,6 +407,9 @@ export function buildMap() {
   const spawns = {
     player: { x: -40, z: 40 },
     npcMansour: { x: vil.x + 2, z: vil.z + 2 },
+    showcase: { x: vil.x + 5, z: vil.z + 4 },
+    coffeeDrop: { x: vil.x + 24, z: vil.z + 10 },
+    coffeeDallah: { x: vil.x + 23, z: vil.z + 2 },
     bots: defaults.map((i, k) => ({ ...botCandidates[i], name: botNames[k] })),
     botCandidates,
     botNames,

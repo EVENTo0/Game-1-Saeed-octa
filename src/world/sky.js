@@ -29,7 +29,7 @@ const FRAG = /* glsl */`
   uniform float uIntensity;
 
   void main() {
-    vec3 dir = normalize(vWorld);
+    vec3 dir = normalize(vWorld-cameraPosition);
     float h = dir.y;
 
     // Three-stop gradient. Going straight from a warm horizon to a blue zenith
@@ -51,24 +51,26 @@ const FRAG = /* glsl */`
     sky = mix(sky, vec3(1.9, 1.75, 1.5), disc);
 
     // dusty ground bounce below the horizon so the env map is not black
-    float below = smoothstep(0.02, -0.18, h);
+    float below = 1.0-smoothstep(-0.18, 0.02, h);
     sky = mix(sky, uGround, below);
 
     // The sky is a light source, not a painted backdrop: it has to be well
     // above mid grey or ACES tone mapping crushes it to dusk.
     gl_FragColor = vec4(sky * uIntensity, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
 export function createSky({ sunDirection = new THREE.Vector3(0.45, 0.62, 0.3) } = {}) {
   const uniforms = {
     uSun: { value: sunDirection.clone().normalize() },
-    uZenith: { value: new THREE.Color(0x6fb0e8).convertSRGBToLinear() },
-    uHorizon: { value: new THREE.Color(0xeee0c6).convertSRGBToLinear() },
-    uMid: { value: new THREE.Color(0xbfd9ef).convertSRGBToLinear() },
-    uGround: { value: new THREE.Color(0xb5936a).convertSRGBToLinear() },
+    uZenith: { value: new THREE.Color(0x3179cb) },
+    uHorizon: { value: new THREE.Color(0xffd597) },
+    uMid: { value: new THREE.Color(0x7ac9ee) },
+    uGround: { value: new THREE.Color(0xb5936a) },
     uHaze: { value: 1.0 },
-    uIntensity: { value: 2.2 },
+    uIntensity: { value: 1.45 },
   };
   const geometry = new THREE.SphereGeometry(1, 32, 16);
   const material = new THREE.ShaderMaterial({
@@ -87,7 +89,7 @@ export function createSky({ sunDirection = new THREE.Vector3(0.45, 0.62, 0.3) } 
     uniforms,
     /** Colour the fog so distant geometry dissolves into the actual horizon. */
     horizonColor() {
-      return new THREE.Color().copy(uniforms.uHorizon.value).convertLinearToSRGB();
+      return new THREE.Color().copy(uniforms.uHorizon.value);
     },
     /** Render the dome into an environment map for image-based lighting. */
     buildEnvironment(renderer) {
