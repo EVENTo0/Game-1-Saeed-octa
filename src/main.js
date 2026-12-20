@@ -1,3 +1,9 @@
+import {bindPerformancePanel} from './ui/performance.js';
+import {SessionPerformance} from './meta/frameMeter.js';
+import { Teaser,beats,duration } from './ui/teaser.js';
+import { Showcase } from './ui/showcase.js';
+import { Season,tasks,dyes } from './meta/season.js';
+import { Rally } from './rally/rally.js';
 import { Game, MatchState } from './core/game.js';
 import { HUD, Screens } from './ui/hud.js';
 import { I18n } from './ui/i18n.js';
@@ -45,8 +51,8 @@ function safeStorage() {
 const profile = new Profile(safeStorage());
 const skinById = (id) => SKINS.find((k) => k.id === id) ?? SKINS[0];
 if (profile.data.skin !== 'classic') game.setSkin(skinById(profile.data.skin));
-// Automation (smoke/preview) runs at a fixed resolution so screenshots compare.
-game.dynamicResolution = !navigator.webdriver;
+// Adapt to frame time on each device.
+game.dynamicResolution = true;
 
 input.mouseEnabled = !touchMode;
 // Aim assist exists to make up for a thumb on glass; a mouse does not need it.
@@ -57,21 +63,107 @@ touch.setEnabled(false);
 
 
 // ------------------------------------------------------------------ flow
-let uiState = 'splash';
+let uiState='splash';
+const season=new Season(safeStorage());
+const stage=new Showcase();
+const meter = new SessionPerformance();
+bindPerformancePanel(meter, i18n);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+game.reducedMotion = reduced.matches;
+reduced.addEventListener('change', e => { game.reducedMotion = e.matches; });
+const tr=(a,b)=>i18n.rtl?a:b;
+const paint=()=>game.octa.materials[0].color.setHex(dyes[season.dye][1]);
+paint();
+let signalRun=false;
+let film,filmFrom,filmNote;
+function startFilm(e){
+  e.stopPropagation();if(!['menu','splash'].includes(uiState))return;
+  audio.unlock();filmFrom=uiState;uiState='film';film=new Teaser(stage);filmNote=-1;
+  screens.hideAll();$('film33').classList.remove('hidden');
+}
+function endFilm(){
+  if(uiState!=='film')return;
+  film.dispose();film=null;$('film33').classList.add('hidden');
+  uiState=filmFrom;screens.show(filmFrom);guardInput($(filmFrom));
+}
+function advanceFilm(dt){
+  if(document.hidden)return;
+  film.elapsed+=dt;
+  if(film.elapsed>=duration){endFilm();return}
+  const id=film.draw(game.renderer,film.elapsed,skinById(profile.data.skin),dyes[season.dye][1],i18n.rtl);
+  const card=$('filmTitles');
+  if(card.dataset.id!==String(id)){
+    const [,a,b,c,d]=beats[id];card.dataset.id=String(id);
+    card.querySelector('strong').textContent=tr(a,b);card.querySelector('span').textContent=tr(c,d);
+    card.classList.toggle('wide',id===0||id===4);
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)card.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{duration:310});
+  }
+  const note=Math.floor(film.elapsed*4);
+  if(note!==filmNote){filmNote=note;audio._blip([196,294,392,440,466,440,294,220][note%8],.21,'triangle',.13)}
+  $('filmProgress').style.transform='scaleX('+film.elapsed/duration+')';
+}
+$('trailer33').onclick=startFilm;$('lobby-film').onclick=startFilm;$('stopFilm').onclick=endFilm;
+function stamp(id){
+  if(!season.award(id))return false;
+  audio.pickup();
+  if(uiState==='playing'){
+    const node=$('call33'),title=tasks.find(t=>t[0]===id);
+    node.textContent='◆ '+title[i18n.rtl?1:2]+' · '+season.count+'/6';
+    node.hidden=false;clearTimeout(node.timer);node.timer=setTimeout(()=>node.hidden=true,2250);
+  }
+  return true;
+}
+game.events.on('signal:done',()=>{if(!stamp('signal'))hud.toast(tr('اكتملت الإشارات','Signal restored'))});
+game.events.on('quest:done',()=>stamp('coffee'));
+$('spin').ariaLabel=tr('تدوير سعيد','Rotate Saeed');
+$('spin').onclick=()=>{stage.spin=2*Math.PI;audio.pickup()};
+function showBook(){
+  uiState='season';screens.show('season');
+  $('progress33').textContent=season.count+' / 6';
+  $('ribbon33').textContent=season.count===6?tr('عاد النور إلى الحصن. بانتظارك لون الياقوت لأوكتا.','The fort is lit. Ruby OCTA is yours.'):tr('اجمع الأختام بأي ترتيب. كل ختمين يفتحان لونًا لأوكتا.','Earn stamps in any order. Two stamps unlock a colour.');
+  $('tasks33').replaceChildren(...tasks.map(([id,ar,en,detail,desc],i)=>{
+    const button=document.createElement('button');
+    button.id='task-'+id;button.className=season.completed.has(id)?'earned':'';
+    const num=document.createElement('b'),title=document.createElement('strong'),small=document.createElement('small');
+    num.textContent=button.className?'✓':'0'+(i+1);
+    title.textContent=tr(ar,en);small.textContent=tr(detail,desc);
+    button.append(num,title,small);
+    button.onclick=()=>{
+      if(i>=2&&i<=4){rally.index=i-2;openRace();return}
+      signalRun=id==='signal';
+      chooseDrop(id==='coffee'?game.map.spawns.coffeeDrop:null,id==='coffee');
+      startMatch();
+    };
+    return button;
+  }));
+  $('dyes33').replaceChildren(...dyes.map(([min,color,ar,en],i)=>{
+    const b=document.createElement('button');b.id='dye-'+i;
+    b.textContent=tr(ar,en)+(min>season.count?' · '+min:'');b.style.setProperty('--dye',hex(color));
+    b.disabled=min>season.count;b.setAttribute('aria-pressed',String(i===season.dye));
+    b.onclick=()=>{if(season.wear(i)){paint();audio.pickup();showBook()}};
+    return b;
+  }));
+  $('tip33').textContent=season.saved?tr('تُحفظ الأختام في هذا المتصفح. الألوان للزينة فقط.','Stamps saved in this browser. Colours are cosmetic.'):tr('الحفظ متعذّر. التقدّم لهذه الجلسة فقط.','Storage unavailable. Session progress only.');
+}
+$('btn-season').onclick=showBook;$('home33').onclick=()=>goMenu();
 
 function goSplash() { uiState = 'splash'; screens.show('splash'); hud.show(false); setPlaying(false); }
 function goMenu() {
   guard.markClean();
   uiState = 'menu';
+  signalRun=false;
+  $('call33').hidden=true;
+  if(game.crystals)for(const obj of game.crystals)obj.visible=false;
   game.state = MatchState.IDLE;
   game.player.reset();
-  game.player.pos.x = game.map.spawns.player.x;
-  game.player.pos.z = game.map.spawns.player.z;
+  game.player.pos.x = game.map.spawns.showcase.x;
+  game.player.pos.z = game.map.spawns.showcase.z;
+  game.octa.root.position.set(game.player.pos.x - .74, game.player.pos.y + 1.45, game.player.pos.z + .7);
   screens.show('menu');
   hud.show(false);
   setPlaying(false);
   syncLangButtons();
-  game.planRoute();
+  game.planRoute(dropPoint);
   game.cinematic = null;
   game.timeScale = 1;          // the defeat slow-motion ends with the round
   canvas.classList.remove('desat');
@@ -87,6 +179,9 @@ const story = {
   i: 0, timer: 0,
   open() {
     uiState = 'story';
+    const spot = game.map.spawns.showcase;
+    Object.assign(game.player.pos, {x: spot.x, y: 0, z: spot.z});
+    game.octa.root.position.set(spot.x - .74, 1.45, spot.z + .7);
     screens.show('story');
     hud.show(false);
     const dots = $('story-dots');
@@ -96,29 +191,35 @@ const story = {
   },
   show(i) {
     this.i = i;
-    this.timer = 0;
+    $('story-heading').textContent = i18n.t('storyHeading' + (i+1));
+    $('story-back').classList.toggle('hidden', i === 0);
     game.storyShot(i);
+    $('story-night').classList.toggle('hidden',i!==4);
+    $('speaker33').textContent=tr(['الواحة','فوق الجزيرة','أوكتا','عم منصور','سعيد'][i],['OASIS','IN FLIGHT','OCTA','MANSOUR','SAEED'][i])+'   /   0'+(i+1);
+    audio._blip([261,329,392,440,523][i],.16,'sine',.08);
     const txt = $('story-text');
     txt.classList.remove('in'); void txt.offsetWidth; txt.classList.add('in');
     txt.textContent = i18n.t(`story${i + 1}`);
     [...$('story-dots').children].forEach((d, k) => d.classList.toggle('on', k <= i));
-    $('story-next').textContent = i18n.t(i === STORY_PANELS - 1 ? 'play' : 'next');
+    $('story-next').textContent = i18n.t(i === STORY_PANELS - 1 ? 'storyPlay' : 'next');
   },
-  next() { if (this.i < STORY_PANELS - 1) this.show(this.i + 1); else this.finish(); },
-  finish() {
+  next() { if (this.i < STORY_PANELS - 1) this.show(this.i + 1); else this.finish(true); },
+  finish(play = false) {
     if (uiState !== 'story') return;
     game.cinematic = null;
     profile.data.storySeen = true;
     profile.save();
-    goMenu();
-  },
-  update(dt) {
-    if (uiState !== 'story') return;
-    this.timer += dt;
-    if (this.timer > 7) this.next();
+    if (play) { chooseDrop(game.map.spawns.coffeeDrop,true); startMatch(); }
+    else goMenu();
   },
 };
+$('story-back').addEventListener('click', () => { if(story.i>0) story.show(story.i-1); });
 $('story-next').addEventListener('click', () => story.next());
+$('story-night').onclick=()=>{
+  if(uiState!=='story'||story.i!==4)return;
+  game.cinematic=null;profile.data.storySeen=true;profile.save();
+  rally.index=2;openRace();
+};
 $('story-skip').addEventListener('click', () => story.finish());
 $('btn-story').addEventListener('click', () => story.open());
 
@@ -146,6 +247,7 @@ const skinName = (k) => (lang() === 'ar' ? k.nameAr : k.nameEn);
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
 function renderLobby() {
+  $('seal-count').textContent='◆ '+season.count+' / 6';
   const pr = profile.progress;
   $('lv-num').textContent = String(pr.level);
   $('lv-fill').style.width = `${(pr.into / pr.need) * 100}%`;
@@ -197,7 +299,15 @@ function renderChallenges() {
 }
 
 // Drop zone: null = auto (a random spot inside the first zone)
-let dropPoint = null;
+let dropPoint = null, coffee = false;
+function chooseDrop(point, isCoffee=false, routeThrough=true) {
+  dropPoint = point;
+  coffee = isCoffee;
+  if(routeThrough) game.planRoute(point);
+  drawDropMap();
+}
+$('drop-coffee').onclick = () => chooseDrop(game.map.spawns.coffeeDrop,true);
+$('drop-auto').onclick = () => chooseDrop(null);
 const dropCanvas = $('drop-map');
 const MAP_HALF = game.map.half ?? 110;
 
@@ -251,16 +361,17 @@ function drawDropMap() {
     ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); ctx.stroke();
   }
-  $('drop-note').textContent = i18n.t(dropPoint ? 'dropChosen' : 'dropHint');
+  $('drop-note').textContent = i18n.t(coffee ? 'coffeeRouteHint' : dropPoint ? 'dropChosen' : 'dropHint');
+  $('drop-coffee').setAttribute('aria-pressed', String(coffee));
+  $('drop-auto').disabled = !dropPoint;
 }
 dropCanvas.addEventListener('pointerdown', (e) => {
   const r = dropCanvas.getBoundingClientRect();
   const fx = (e.clientX - r.left) / r.width, fz = (e.clientY - r.top) / r.height;
-  const lim = MAP_HALF - 8;
+  const lim = MAP_HALF - 22;
   const x = Math.max(-lim, Math.min(lim, fx * MAP_HALF * 2 - MAP_HALF));
   const z = Math.max(-lim, Math.min(lim, fz * MAP_HALF * 2 - MAP_HALF));
-  dropPoint = { x, z };
-  drawDropMap();
+  chooseDrop({x,z});
 });
 
 
@@ -297,7 +408,7 @@ function startMatch() {
   uiState = 'playing';
   canvas.classList.remove('desat');
   $('confetti').replaceChildren();
-  game.startMatch({ drop: dropPoint, route: game.route });
+  game.startMatch(signalRun?{drop:{x:-158,z:-166},ground:true,signal:true,coffee:true}:{ drop: dropPoint, route: game.route, coffee });
   coach.start();
   setPlaying(true);
   if (!touchMode) canvas.requestPointerLock?.();
@@ -321,6 +432,8 @@ function resumeMatch() {
 
 // ------------------------------------------------------------------ results
 function renderResults(prefix, sum) {
+  if(sum.placement>0 && sum.placement<=3)stamp('survivor');
+  $('call33').hidden=true;
   const t = (k) => i18n.t(k);
   const res = profile.recordMatch(sum);
   $(`${prefix}-place`).innerHTML = `#${sum.placement}<small> / ${CONFIG.bots.count + 1}</small>`;
@@ -351,6 +464,7 @@ function renderResults(prefix, sum) {
   const bar = document.createElement('div'); bar.className = 'level-bar';
   const fill = document.createElement('div'); fill.className = 'xp-fill';
   bar.append(fill); lvl.append(lab, bar); xb.append(lvl);
+  const seals=document.createElement('small');seals.className='result33';seals.textContent=tr('أختام الموسم','Season stamps')+' ◆ '+season.count+'/6';xb.append(seals);
   const startPct = res.leveledUp ? 0 : (res.before.into / res.before.need) * 100;
   fill.style.width = `${startPct}%`;
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -402,10 +516,10 @@ game.events.on('match:lose', (sum) => {
 // ------------------------------------------------------------------ buttons
 // 'click' (not 'pointerdown'): dismissing on pointerdown lets the follow-up
 // click fall through onto whichever menu button is now under the finger.
-// First launch tells the story; webdriver (the smoke test) goes straight to the lobby.
+// First launch always offers the story. Returning players see the lobby.
 $('splash').addEventListener('click', () => {
   audio.unlock();
-  if (!profile.data.storySeen && !navigator.webdriver) story.open(); else goMenu();
+  if (!profile.data.storySeen) story.open(); else goMenu();
 });
 $('btn-play').addEventListener('click', startMatch);
 // the pickup pill is tappable; a mouse click does the same as E (touch is handled by TouchControls)
@@ -498,6 +612,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (uiState === 'playing') pauseMatch();
     else if (uiState === 'paused') resumeMatch();
+    else if (uiState === 'story') story.finish();
+    else if(uiState==='season')goMenu();
+    else if(uiState==='film')endFilm();
   }
   if (e.code === 'KeyP') settings.set('showFps', !settings.get('showFps'));
 });
@@ -505,7 +622,7 @@ document.addEventListener('pointerlockchange', () => {
   if (uiState === 'playing' && !touchMode && !document.pointerLockElement) pauseMatch();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { guard.markClean(); if (uiState === 'playing') pauseMatch(); }
+  if (document.hidden) { meter.frame(null, performance.now()); guard.markClean(); if (uiState === 'playing') pauseMatch(); }
   else if (uiState === 'playing' || uiState === 'paused') guard.markRunning();
 });
 window.addEventListener('pagehide', () => guard.markClean());
@@ -531,6 +648,7 @@ window.addEventListener('unhandledrejection', (e) => onError(String(e.reason)));
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   game.resize(w, h);
+  if (uiState === "rally") rally.dirty=true;
   const portraitPhone = touchMode && h > w && Math.min(w, h) < 520;
   $('rotate-hint').classList.toggle('hidden', !portraitPhone);
 }
@@ -577,17 +695,27 @@ let fpsAcc = 0, fpsFrames = 0, fps = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   if (!shouldRender(now, last, prefs.fpsCap)) return;     // frame-rate cap (30 / 60 / max)
-  let dt = (now - last) / 1000;
+  const driving = uiState === 'rally' && rally.phase === 'drive' && rally.countdown <= 0;
+  const activeMode = uiState === 'playing' ? 'match' : driving ? 'race' : null;
+  meter.frame(document.hidden || game.contextLost ? null : activeMode, now);
+  const elapsed = (now - last) / 1000;
+  let dt = elapsed;
   last = now;
-  if (dt > 0.1) dt = 0.1;              // tab-switch guard
+  dt = Math.min(dt, uiState === 'rally' ? 0.25 : 0.1);              // tab-switch guard
   if (dt <= 0) return;
 
   // One bad frame must not end the session: record it and keep running.
   try {
+    if(uiState==='film'){advanceFilm(dt);return}
+    if (uiState === 'rally') { rally.frame(dt); return; }
+    if(['splash','menu','season'].includes(uiState)){
+      if(!game.contextLost)stage.draw(game.renderer,dt,skinById(profile.data.skin),dyes[season.dye][1],uiState==='splash',i18n.rtl);
+      return;
+    }
     const cmd = input.consume();
     game.update(dt * game.timeScale, cmd);
     coach.update(dt);
-    story.update(dt);
+
     // look speed: base sensitivity, then the ADS and scope multipliers from Settings
     const pl = game.player;
     input.lookScale = game.lookScale() * (pl.scopeFov ? prefs.scopeSensitivity : pl.aiming ? prefs.adsSensitivity : 1);
@@ -600,7 +728,7 @@ function frame(now) {
     onError(err?.stack || String(err));
   }
 
-  fpsAcc += dt; fpsFrames++;
+  fpsAcc += elapsed; fpsFrames++;
   if (fpsAcc >= 0.5) {
     fps = Math.round(fpsFrames / fpsAcc);
     fpsAcc = 0; fpsFrames = 0;
@@ -608,11 +736,20 @@ function frame(now) {
     hud.setFps(fps, prefs.showFps);
   }
 }
+const rally = new Rally(game, i18n, audio, safeStorage(), () => goMenu());
+rally.onFinish=stamp;
+$('btn-rally').onclick=()=>{if(uiState==='menu')openRace()};
+function openRace(){
+  screens.hideAll();
+  setPlaying(false);
+  uiState = 'rally';
+  rally.open();
+};
 requestAnimationFrame(frame);
 
 goSplash();
 
 // Expose for the smoke test / debugging — not used by gameplay.
 globalThis.SAEED = { game, input, hud, i18n, profile, settings, editor, startMatch, goMenu, pauseMatch, resumeMatch, setDrop: (p, { routeThrough = true } = {}) => {
-    dropPoint = p; if (p && routeThrough) game.planRoute(p); drawDropMap();
+    chooseDrop(p,false,routeThrough);
   } };

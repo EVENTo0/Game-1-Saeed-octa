@@ -6,6 +6,13 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 // `vite build --mode single` emits one JS bundle (no chunks) for scripts/build-single.mjs,
 // which inlines it into a single self-contained HTML file for hosted test links.
 export default defineConfig(({ mode }) => ({
+  plugins: [{
+    name: 'three-license',
+    transformIndexHtml(html) {
+      const notice = readFileSync(new URL('./node_modules/three/LICENSE', import.meta.url), 'utf8');
+      return html.replace('</head>', () => '<!--\n' + notice + '\n-->\n</head>');
+    },
+  }],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   base: './',                 // relative paths so the build works from any folder / itch.io / static host
   server: { host: true, port: 5173 },   // host:true = reachable from a phone on the same Wi-Fi

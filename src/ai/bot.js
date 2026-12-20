@@ -1,3 +1,4 @@
+import { chooseTactic, steering } from './tactics.js';
 import { CONFIG } from '../core/config.js';
 import { Health } from '../combat/damage.js';
 import { WeaponInstance } from '../weapons/weapons.js';
@@ -48,6 +49,8 @@ export class Bot {
     this.scanIn = 0;
     // Like a real player: loot the landing spot first, then rotate to the zone.
     this.age = 0;
+    this.role=['scout','guard','flanker'][Array.from(this.id).reduce((n,c)=>n+c.codePointAt(0),0)%3];
+    this.foe=null;this.tactic='patrol';this.turnIn=0;this.flankSide=1;
     this.lootUntil = CONFIG.bots.lootTime[0] + this.rng() * (CONFIG.bots.lootTime[1] - CONFIG.bots.lootTime[0]);
   }
   get alive() { return this.health.alive; }
@@ -120,7 +123,7 @@ export class Bot {
       this.scanIn = 0.45 + this.rng() * 0.2;
       this.rival = this._pickRival(ctx.rivals, colliders);
     }
-    if (this.rival && (!this.rival.alive || Math.hypot(this.rival.pos.x - this.pos.x, this.rival.pos.z - this.pos.z) > B.rivalRange * 1.3)) this.rival = null;
+    if (this.rival && (!this.rival.alive || !this.canSee(this.rival.chest,colliders) || Math.hypot(this.rival.pos.x - this.pos.x, this.rival.pos.z - this.pos.z) > B.rivalRange * 1.3)) this.rival = null;
 
     // Neutral targeting: fight whichever enemy is nearer, player or bot.
     let foe = null;
@@ -189,6 +192,24 @@ export class Bot {
       if (this.state === BotState.WANDER && this.retargetIn <= 0) this.pickWanderTarget(zone);
     }
 
+    this.tactic=this.state;
+    if(this.state===BotState.ENGAGE && this.slideTimer<=0){
+      this.turnIn-=dt;
+      if(this.turnIn<=0){this.flankSide*=-1;this.turnIn=1.5+(this.role==='guard'?.55:0)}
+      this.tactic=chooseTactic({health:this.health.ratio,reloading:this.weapon.reloading||!this.weapon.mag,distance:distToTarget,role:this.role});
+      let dir=steering(this.tactic,dx,dz,this.flankSide);
+      if(this.tactic==='cover'){
+        // Prefer a reachable position breaking the line of sight. Never use an unseen target.
+        for(const side of [this.flankSide,-this.flankSide]){
+          const q=steering('cover',dx,dz,side), x=this.pos.x+q.x*5,z=this.pos.z+q.z*5,y=this.eye.y;
+          if(!segmentBlocked(this.pos.x,this.pos.z,y,x,z,y,colliders)&&segmentBlocked(x,z,y,foe.chest.x,foe.chest.z,foe.chest.y,colliders)){
+            dir=q;this.flankSide=side;break;
+          }
+        }
+      }
+      if(zone?.safePoint(this.pos.x+dir.x*2,this.pos.z+dir.z*2))dir={x:0,z:0};
+      this.vel.x=dir.x*speed;this.vel.z=dir.z*speed;this.moving=Math.hypot(this.vel.x,this.vel.z)>.4;
+    }
     // face the player when engaging, else face movement
     if (sees) {
       const fx = foe.pos.x - this.pos.x, fz = foe.pos.z - this.pos.z;
@@ -229,7 +250,7 @@ export class Bot {
 
     // --- shooting ---
     if (this.weapon.needsReload() && this.weapon.mag === 0) this.weapon.startReload();
-    if (sees && this.sightTimer >= B.reactionTime && !this.weapon.reloading && !ctx.holdFire) {
+    if (this.alive && !safe && sees && this.sightTimer >= B.reactionTime && !this.weapon.reloading && !ctx.holdFire) {
       const d = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
       if (d <= this.weapon.def.range * 0.8 && this.fireTimer <= 0) {
         if (this.burstLeft <= 0) this.burstLeft = B.burst;

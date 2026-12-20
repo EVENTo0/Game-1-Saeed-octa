@@ -260,3 +260,41 @@ describe('Skydive v2.2', () => {
     expect(p.pos).toEqual({ x: 5, y: 170, z: 5 });
   });
 });
+
+describe('Medkit completion', () => {
+  function start() {
+    const p = new Player();
+    p.takeDamage(50);
+    p.inventory.addMedkit();
+    expect(p.beginHeal()).toBe(true);
+    return p;
+  }
+
+  it('cannot reward a cancelled kit when explosion or zone damage zeros the timer', () => {
+    const p = start();
+    p.takeDamage(8);
+    const hp = p.health.value;
+    expect(p.healTimer).toBe(0);
+    expect(p.finishHeal()).toBe(0);
+    expect(p.health.value).toBe(hp);
+    p.inventory.addMedkit();
+    expect(p.beginHeal()).toBe(true);
+    run(p, IN(), [], CONFIG.match.medkitUseTime + 0.1);
+    expect(p.finishHeal()).toBeGreaterThan(0);
+  });
+
+  it('heals only once and only after the full timer', () => {
+    const p = start();
+    expect(p.finishHeal()).toBe(0);
+    run(p, IN(), [], CONFIG.match.medkitUseTime + 0.1);
+    expect(p.finishHeal()).toBeGreaterThan(0);
+    expect(p.finishHeal()).toBe(0);
+  });
+
+  it('clears an unfinished kit between matches', () => {
+    const p = start();
+    p.reset();
+    p.health.damage(30);
+    expect(p.finishHeal()).toBe(0);
+  });
+});

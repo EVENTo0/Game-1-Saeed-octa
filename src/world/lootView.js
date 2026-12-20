@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildDallahGeometry } from './dallah.js';
 import { WEAPONS } from '../weapons/weapons.js';
 
 // Weapons are coloured by rarity so value reads at a glance, as in every modern BR.
@@ -20,6 +21,10 @@ export class LootView {
   constructor(scene) {
     this.scene = scene;
     this.geo = new THREE.BoxGeometry(0.42, 0.42, 0.42);
+    this.dallahGeo = buildDallahGeometry();
+    this.dallahMat = new THREE.MeshStandardMaterial({
+      color: 0xc49343, emissive: 0x543102, metalness: 0.35, roughness: 0.32,
+    });
     this.haloGeo = new THREE.RingGeometry(0.42, 0.52, 14).rotateX(-Math.PI / 2);
     // open-ended, additive light pillar: visible from across the map
     this.beamGeo = new THREE.CylinderGeometry(0.16, 0.34, 14, 10, 1, true);
@@ -28,13 +33,14 @@ export class LootView {
     scene.add(this.group);
     this.batches = {};
     for (const [k, c] of Object.entries(COLORS)) {
-      const mat = new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.35 });
+      const dallah = k === 'dallah';
+      const mat = dallah ? this.dallahMat : new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.35 });
       const haloMat = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
       const beamMat = new THREE.MeshBasicMaterial({
         color: c, transparent: true, opacity: 0.32, side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
       });
-      const boxes = new THREE.InstancedMesh(this.geo, mat, MAX_PER_KEY);
+      const boxes = new THREE.InstancedMesh(dallah ? this.dallahGeo : this.geo, mat, dallah ? 1 : MAX_PER_KEY);
       const halos = new THREE.InstancedMesh(this.haloGeo, haloMat, MAX_PER_KEY);
       boxes.castShadow = true;
       boxes.count = 0; halos.count = 0;
@@ -61,7 +67,7 @@ export class LootView {
         continue;
       }
       const b = this.batches[keyFor(it)];
-      if (b && b.items.length < MAX_PER_KEY) b.items.push(it);
+      if (b && b.items.length < b.boxes.instanceMatrix.count) b.items.push(it);
       if (isBeamed(it) && !this.beams.has(it.id)) {
         const beam = new THREE.Mesh(this.beamGeo, this.batches[keyFor(it)].beamMat);
         beam.position.set(it.x, it.y ?? 0, it.z);
@@ -82,11 +88,12 @@ export class LootView {
         const y = it.y ?? 0;
         q.setFromAxisAngle(this._up, t * 1.4 + it.x);
         p.set(it.x, y + 0.45 + Math.sin(t * 2.4 + it.x) * 0.09, it.z);
-        sc.set(1, 1, 1);
+        sc.setScalar(it.type === 'dallah' ? 2 : 1);
         m.compose(p, q, sc);
         b.boxes.setMatrixAt(n, m);
         q.identity();
         p.set(it.x, y + 0.06, it.z);
+        sc.setScalar(1);
         m.compose(p, q, sc);
         b.halos.setMatrixAt(n, m);
         n++;
@@ -114,6 +121,7 @@ export class LootView {
     this.clear();
     this.scene.remove(this.group);
     this.geo.dispose(); this.haloGeo.dispose(); this.beamGeo.dispose();
+    this.dallahGeo.dispose();
     for (const b of Object.values(this.batches)) {
       b.boxes.dispose(); b.halos.dispose();
       b.mat.dispose(); b.haloMat.dispose(); b.beamMat.dispose();

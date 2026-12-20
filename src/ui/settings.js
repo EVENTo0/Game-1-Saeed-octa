@@ -90,7 +90,8 @@ export class Settings {
   }
   resetLayout() { return this.set('layout', {}); }
   resetAll() {
-    this.data = defaults();
+    // The render loop retains a live reference to this object.
+    Object.assign(this.data, defaults());
     this.save();
     for (const k of Object.keys(SCHEMA)) this._subs.forEach((fn) => fn(k, this.data[k]));
   }

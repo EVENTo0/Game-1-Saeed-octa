@@ -1,5 +1,15 @@
 # CONTROLS — التحكم
 
+## Al Dhafra Rally / رالي الظفرة
+
+Use the left and right touch buttons or A/D and the arrow keys. Hold Space or ↑ for turbo and S or ↓ to brake. Escape pauses or resumes. The track bends automatically. Steer into gates and release on the straight arrow.
+
+After qualifying, retry the same course with Ghost race enabled. Toggle the ghost on the route card or while paused. The car follows actual driving time. Your split at each gate includes the two-second cost for every miss. Saving a faster qualified score replaces the recording for this course only.
+
+وجّه العربة بالأسهم واضغط التيربو بإصبع ثانٍ. بعد التأهّل أعد السباق لمنافسة أفضل مسار لك. من شاشة التوقّف يمكنك إخفاء الظل أو إظهاره. يقارن فرق الزمن نتائج البوابات مع الجزاءات.
+
+## Survival match / البقاء
+
 SAEED ROYALE is built touch-first. Both input paths write into the *same*
 input state, so gameplay code never branches on device type.
 

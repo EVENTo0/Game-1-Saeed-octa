@@ -70,3 +70,20 @@ describe('settings', () => {
     expect(drawn).toBeLessThan(33);
   });
 });
+
+it('keeps live frame-loop preferences connected after Reset All', () => {
+  const storage = memory();
+  const s = new Settings(storage);
+  const prefs = s.data;
+  s.set('fpsCap', 30);
+  s.set('adsSensitivity', 1.7);
+  s.setLayout('fire', { dx: 99 });
+  s.resetAll();
+  expect(prefs).toBe(s.data);
+  expect(prefs).toEqual(defaults());
+  s.set('fpsCap', 0);
+  s.set('scopeSensitivity', 1.2);
+  expect(prefs.fpsCap).toBe(0);
+  expect(prefs.scopeSensitivity).toBe(1.2);
+  expect(new Settings(storage).data).toEqual(prefs);
+});

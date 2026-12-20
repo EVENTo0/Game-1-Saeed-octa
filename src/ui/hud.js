@@ -153,7 +153,11 @@ export class HUD {
   showMansour(on, quest = 'find') {
     this.el.mansour.classList.toggle('hidden', !on);
     if (on) {
-      this.el.mansourName.textContent = this.i18n.t('mansour');
+      const done = quest === 'done';
+      const reward = document.getElementById('mansour-reward');
+      reward.hidden = !done;
+      reward.textContent = done ? this.i18n.t('coffeeReward') : '';
+      this.el.mansourName.textContent = this.i18n.t(done ? 'coffeeDone' : 'mansour');
       this.el.mansourLine.textContent = this.i18n.t(quest === 'done' ? 'mansourThanks' : quest === 'carry' ? 'mansourCarry' : 'mansourLine');
     }
   }
@@ -232,7 +236,11 @@ export class HUD {
     if (qc) {
       qc.classList.toggle('hidden', !qt || p.inPlane || p.dropping);
       if (qt) {
-        document.getElementById('quest-text').textContent = t(qt.kind === 'dallah' ? 'questFind' : 'questReturn');
+        const outside = Math.hypot(qt.x-game.zone.center.x, qt.z-game.zone.center.z) > game.zone.radius;
+        qc.querySelector('.q-ico').textContent = qt.kind === 'signal' ? '◆' : '☕';
+        qc.classList.toggle('quest-outside', outside);
+        document.getElementById('quest-warning').hidden = !outside;
+        document.getElementById('quest-text').textContent = qt.kind==='signal'?t('signal')+' '+(game.signalIndex+1)+'/3':t(qt.kind === 'dallah' ? 'questFind' : 'questReturn');
         document.getElementById('quest-dist').textContent = `${Math.round(Math.hypot(qt.x - p.pos.x, qt.z - p.pos.z))}m`;
       }
     }
@@ -471,7 +479,7 @@ export class HUD {
 /** Simple screen router for splash/menu/settings/pause/victory/defeat. */
 export class Screens {
   constructor() {
-    this.ids = ['splash', 'menu', 'story', 'settings', 'pause', 'victory', 'defeat'];
+    this.ids = ['splash', 'menu', 'season', 'story', 'settings', 'pause', 'victory', 'defeat'];
     this.map = Object.fromEntries(this.ids.map((id) => [id, $(id)]));
   }
   show(id) {

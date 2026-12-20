@@ -1,3 +1,4 @@
+import { buildDallahGeometry } from '../world/dallah.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -173,15 +174,39 @@ export function buildHumanoid(opts = {}) {
   head.add(part(new THREE.SphereGeometry(0.152, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mArmor, 0, 0.04, -0.005));
   head.add(part(new THREE.CylinderGeometry(0.158, 0.158, 0.035, 14), mArmor, 0, 0.045, -0.005));
   for (const sx of [-1, 1]) head.add(part(RB(0.02, 0.05, 0.16), mRubber, sx * 0.152, 0.07, 0));
-  // octopus goggles: band, two lenses, tentacle nubs
-  head.add(part(RB(0.25, 0.055, 0.05), mRubber, 0, 0.03, 0.105));
-  const lens = new THREE.SphereGeometry(0.045, 10, 8);
-  head.add(part(lens, mVisor, -0.058, 0.032, 0.125));
-  head.add(part(lens, mVisor, 0.058, 0.032, 0.125));
-  if (opts.emblem !== false) {
-    const nub = new THREE.SphereGeometry(0.02, 6, 4);
-    for (let i = 0; i < 4; i++) head.add(part(nub, mGold, -0.09 + i * 0.06, 0.15, 0.1));
-    spine.add(part(new THREE.SphereGeometry(0.05, 10, 8), mGold, 0, 0.5, 0.175));   // OCTA emblem
+  // The copper falcon. A broad visor and wing-shaped gold trim give the
+  // hero a readable silhouette even at phone resolution.
+  if(opts.emblem!==false){
+    head.scale.setScalar(1.24);
+    head.add(part(RB(.316,.147,.115),mRubber,0,.027,.104));
+    head.add(part(RB(.258,.095,.125),mArmor,0,-.056,.086));
+    for(const side of [-1,1]){
+      const lens=part(RB(.110,.040,.025),mVisor,side*.07,.028,.165);
+      lens.rotation.z=side*.22;head.add(lens);
+      const brow=part(RB(.17,.023,.04),mGold,side*.073,.083,.151);
+      brow.rotation.z=side*.19;head.add(brow);
+      const wing=part(RB(.048,.139,.09),mAccent,side*.156,.105,-.01);
+      wing.rotation.z=-side*.36;head.add(wing);
+      head.add(ball(.05,mGold,side*.159,.011,.012,.52,1,1));
+      head.add(ball(.034,mRubber,side*.175,.011,.012,.54,1,1));
+      const plate=part(RB(.22,.055,.083),mAccent,side*.11,.54,.175);
+      plate.rotation.z=side*.47;spine.add(plate);
+      const line=part(RB(.19,.013,.045),mGold,side*.115,.49,.19);
+      line.rotation.z=side*.47;spine.add(line);
+      for(let j=0;j<3;j++)head.add(part(RB(.011,.043,.013),mRubber,side*(.021+j*.022),-.058,.148));
+    }
+    const crest=part(new THREE.OctahedronGeometry(.063),mGold,0,.128,.122);
+    crest.scale.set(.53,1,.59);head.add(crest);
+    head.add(part(RB(.039,.035,.21),mGold,0,.184,-.01));
+    const jewel=part(new THREE.OctahedronGeometry(.058),mGold,0,.48,.21);
+    jewel.scale.z=.45;spine.add(jewel);
+    spine.add(part(RB(.15,.15,.025),mGold,0,.46,-.348));
+    spine.add(part(RB(.113,.113,.026),mArmor,0,.46,-.352));
+    spine.add(part(new THREE.OctahedronGeometry(.05),mVisor,0,.46,-.37));
+    const wrap=ball(.163,mAccent,0,.69,.01,1.4,.47,1.2);wrap.rotation.z=.1;spine.add(wrap);
+  }else{
+    head.add(part(RB(.25,.067,.05),mRubber,0,.03,.105));
+    head.add(part(RB(.195,.024,.024),mVisor,0,.03,.135));
   }
 
   // Arms: sleeve, forearm, glove; pivot at the shoulder.
@@ -259,7 +284,7 @@ function compactRig(rig) {
       m.updateMatrix();
       g.applyMatrix4(m.matrix);
       // bake this part's colour into the geometry
-      const c = m.material.color.clone().convertSRGBToLinear();
+      const c = m.material.color.clone();
       const n = g.attributes.position.count;
       const colors = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b; }
@@ -268,7 +293,14 @@ function compactRig(rig) {
       groups.get(family).push(g);
     }
     if (!groups.size) continue;
-    for (const m of meshes) { if (!keep.includes(m)) node.remove(m); }
+    const removedGeometries = new Set();
+    for (const mesh of meshes) {
+      if (keep.includes(mesh)) continue;
+      node.remove(mesh);
+      removedGeometries.add(mesh.geometry);
+    }
+    for (const mesh of keep) removedGeometries.delete(mesh.geometry);
+    removedGeometries.forEach((geometry) => geometry.dispose());
     for (const [family, geos] of groups) {
       const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
       geos.forEach((g) => { if (g !== merged) g.dispose(); });
@@ -299,8 +331,8 @@ export function buildParachute() {
   geo.scale(1, 0.5, 1);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
-  const purple = new THREE.Color(0x7a4dff).convertSRGBToLinear();
-  const gold = new THREE.Color(0xe8bd47).convertSRGBToLinear();
+  const purple = new THREE.Color(0x7a4dff);
+  const gold = new THREE.Color(0xe8bd47);
   for (let i = 0; i < pos.count; i++) {
     const a = Math.atan2(pos.getZ(i), pos.getX(i)) + Math.PI;
     const c = Math.floor(a / (Math.PI * 2) * 8) % 2 ? gold : purple;
@@ -354,24 +386,97 @@ export function buildBotModel(index) {
   return buildHumanoid({ ...skin, emblem: false, visor: 0xff5a4a });
 }
 
-/** عم منصور — friendly villager, no armour, coffee pot in hand. */
+/** Mansour has a civilian thobe, ghutra and brass serving dallah. */
 export function buildMansour() {
-  const h = buildHumanoid({
-    primary: 0xe8e2d4, accent: 0xd8d0be, gold: 0x8c7a4a,
-    cloth: 0xcfc6b2, emblem: false, visor: 0x4a3a2a, scale: 1.02,
-  });
-  const potMat = mat(0xd4a72c);
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.2, 8), potMat);
-  pot.position.set(0, -0.05, 0.02);
-  h.rig.weaponSocket.add(pot);
-  h.materials.push(potMat);
-  return h;
+  const root = new THREE.Group();
+  const robe = mat(0xeee3cd, { family: 'soft' });
+  const seam = mat(0xcfc0a5, { family: 'soft' });
+  const scarf = mat(0xeee7da, { family: 'soft' });
+  const skin = mat(0xa76c46, { family: 'soft' });
+  const hair = mat(0x51443d, { family: 'soft' });
+  const dark = mat(0x272324);
+  const brass = mat(0xc68d3b);
+  const materials = [robe, seam, scarf, skin, hair, dark, brass];
+  const group = (parent, x, y, z) => {
+    const node = new THREE.Group();
+    node.position.set(x, y, z);
+    parent.add(node);
+    return node;
+  };
+  const oval = (material, x, y, z, sx, sy, sz) => {
+    const mesh = part(new THREE.SphereGeometry(1, 12, 8), material, x, y, z);
+    mesh.scale.set(sx, sy, sz);
+    return mesh;
+  };
+  const profile = (points, material, x, y, z, depth = 1) => {
+    const geometry = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 16);
+    geometry.scale(1, 1, depth);
+    return part(geometry, material, x, y, z);
+  };
+
+  const hips = group(root, 0, 0.92, 0);
+  const spine = group(hips, 0, 0, 0);
+  spine.add(profile([
+    [0, -0.8], [0.28, -0.8], [0.275, -0.58], [0.248, -0.22], [0.226, 0.10],
+    [0.233, 0.41], [0.25, 0.54], [0.17, 0.61], [0.075, 0.64], [0, 0.64],
+  ], robe, 0, 0, 0, 0.68));
+  spine.add(part(RB(0.026, 0.29, 0.01), seam, 0, 0.47, 0.164));
+  spine.add(part(RB(0.096, 0.086, 0.014), seam, -0.12, 0.42, 0.155));
+  spine.add(profile([[0, 0], [0.077, 0], [0.067, 0.13], [0, 0.13]], skin, 0, 0.59, 0));
+  spine.add(part(new THREE.CylinderGeometry(0.078, 0.091, 0.045, 12), seam, 0, 0.645, 0));
+
+  const head = group(spine, 0, 0.78, 0.008);
+  head.add(oval(skin, 0, 0, 0, 0.111, 0.135, 0.106));
+  head.add(oval(skin, 0, -0.001, 0.108, 0.021, 0.035, 0.031));
+  head.add(oval(hair, 0, -0.078, 0.044, 0.093, 0.069, 0.085));
+  for (const side of [-1, 1]) {
+    head.add(oval(dark, side * 0.043, 0.025, 0.099, 0.017, 0.008, 0.012));
+    head.add(oval(hair, side * 0.043, 0.049, 0.096, 0.024, 0.007, 0.012));
+    const fold = oval(scarf, side * 0.099, -0.082, -0.037, 0.042, 0.22, 0.085);
+    fold.rotation.z = side * 0.12;
+    head.add(fold);
+  }
+  head.add(oval(scarf, 0, -0.105, -0.087, 0.11, 0.24, 0.06));
+  head.add(oval(scarf, 0, 0.09, -0.006, 0.132, 0.072, 0.122));
+  for (const y of [0.12, 0.139]) {
+    const agal = part(new THREE.TorusGeometry(0.111, 0.011, 6, 20), dark, 0, y, -0.007);
+    agal.rotation.x = Math.PI / 2;
+    agal.scale.y = 0.91;
+    head.add(agal);
+  }
+
+  function arm(side) {
+    const node = group(spine, side * 0.239, 0.54, 0);
+    node.add(profile([[0, -0.43], [0.055, -0.43], [0.071, -0.23], [0.091, -0.05], [0, 0.04]], robe, 0, 0, 0, 0.95));
+    node.add(part(new THREE.CylinderGeometry(0.057, 0.053, 0.032, 12), seam, 0, -0.423, 0));
+    node.add(oval(skin, 0, -0.473, 0.008, 0.045, 0.063, 0.035));
+    return node;
+  }
+  function foot(side) {
+    const node = group(hips, side * 0.113, 0, 0);
+    node.add(part(RB(0.13, 0.067, 0.22), dark, 0, -0.878, 0.041));
+    return node;
+  }
+  const armL = arm(-1), armR = arm(1), legL = foot(-1), legR = foot(1);
+  // Rotate the socket relative to the idle arm so the dallah stays upright.
+  const pot = group(armR, 0.045, -0.50, 0.087);
+  pot.rotation.x = 0.12;
+  pot.add(part(buildDallahGeometry(), brass, 0, 0, 0));
+  const rig = { hips, spine, head, armL, armR, legL, legR };
+  compactRig({ ...rig, pot });
+  return {
+    root, rig, pot,
+    dispose() {
+      root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      materials.forEach((m) => m.dispose());
+    },
+  };
 }
 
 /** OCTA — small purple octopus companion. */
 export function buildOcta() {
   const root = new THREE.Group();
-  const body = mat(PALETTE.octa);
+  const body = mat(PALETTE.octa,{roughness:.35});
   const eye = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const pupil = new THREE.MeshBasicMaterial({ color: 0x140f22 });
   const goldM = mat(PALETTE.gold);
@@ -393,14 +498,28 @@ export function buildOcta() {
   const pR = pL.clone(); pR.position.x = 0.1; head.add(pR);
 
   const tentacles = [];
-  const tgeo = new THREE.ConeGeometry(0.055, 0.34, 6);
+  const path=new THREE.CatmullRomCurve3([new THREE.Vector3(),new THREE.Vector3(.035,-.12,0),new THREE.Vector3(.094,-.23,0),new THREE.Vector3(.178,-.24,0),new THREE.Vector3(.215,-.17,0)]);
+  const tgeo=new THREE.TubeGeometry(path,12,.047,7,false);
+  for(let k=0;k<8;k++){
+    const a=k*Math.PI/4;
+    const spike=part(new THREE.ConeGeometry(.054,k%2?.101:.158,5),goldM,.152*Math.sin(a),.247,.152*Math.cos(a));
+    head.add(spike);
+  }
+  band.position.y=.181;band.scale.setScalar(.92);
+  const ruby=part(new THREE.OctahedronGeometry(.039),new THREE.MeshBasicMaterial({color:0x83fff6}),0,.186,.193);
+  head.add(ruby);
+  for(const x of [-.1,.1]){
+    const shine=part(new THREE.SphereGeometry(.014,8,6),eye,x-.011,.074,.296);
+    head.add(shine);
+  }
+  const smile=part(new THREE.TorusGeometry(.044,.009,6,18,Math.PI),pupil,0,-.033,.254);
+  smile.rotation.z=Math.PI;head.add(smile);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const t = new THREE.Group();
     t.position.set(Math.cos(a) * 0.15, -0.2, Math.sin(a) * 0.15);
     const m = new THREE.Mesh(tgeo, body);
-    m.position.y = -0.15;
-    m.rotation.x = Math.PI;
+    m.rotation.y = -a;
     t.add(m);
     t.userData.phase = a;
     root.add(t);

@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.4.0 · Ghost Rally · web review
+
+- Record each course's fastest qualifying run, show a non-colliding racing line as a cyan vehicle, and compare scored times at each gate. Preserve older time-only saves and future formats.
+- Restore the café, open doorways, palms, brass dallah, Mansour and the five bilingual story shots. Keep both story endings, the three races, six stamps, companion colours, survival and first-person controls.
+- Reset the automatic pickup timer on every start, require a grounded handoff on foot, and keep OCTA out of first-person view.
+- Move the race selection camera away from its card and add a local frame timing report with separate battle and race samples.
+- Add isolated tests covering replay validation, penalties, persistence, a guided landing, handoff, direction changes and performance export.
+
+## 3.3.0 · Tower Call · local review
+
+- Added branching entry, an in-engine teaser, a night rally and three in-world signal crystals.
+- Added six season stamps, persistent companion colours, refreshed characters and lighting, role-based bot tactics and frame timing.
+- Included Capacitor projects, trailer generation and offline end-to-end coverage.
+
+## 3.2.0 · local review
+
+- Added Al Dhafra Rally, Liwa and Mirfa, procedural desert scenery, turbo, brakes, audio cues, medals, local best times and touch steering.
+- Integrated the five-panel story, coffee landing and quest improvements from the previous standalone candidate into editable source.
+- Adjusted mobile lobby, camera and compact HUD. Isolated the flight instructions from the flight status and landing title.
+- Added offline browser checks, touch input coverage, race physics, storage and map checks. Embedded the Three.js notice in both builds.
+
 ## 3.1.0
 
 The owner rated v3.0 at 2/10. The main complaint was the play screen: it was

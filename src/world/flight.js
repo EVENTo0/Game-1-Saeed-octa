@@ -13,7 +13,7 @@ export function planRoute(rng, half, through = null) {
     const off = (rng() * 2 - 1) * half * 0.35;
     cx = perp.x * off; cz = perp.z * off;
   }
-  const L = half * 1.25;
+  const L = through ? Math.hypot(2 * half, 2 * half) : half * 1.25;
   return {
     from: { x: cx - dir.x * L, z: cz - dir.z * L },
     to: { x: cx + dir.x * L, z: cz + dir.z * L },
@@ -38,13 +38,19 @@ export function closestT(route, p) {
 
 /** First and last route t that are over the playable square (with a margin). */
 export function overMap(route, half, margin = 20) {
-  let first = 1, last = 0;
-  for (let i = 0; i <= 200; i++) {
-    const t = i / 200;
-    const p = routePoint(route, t);
-    if (Math.abs(p.x) < half - margin && Math.abs(p.z) < half - margin) {
-      first = Math.min(first, t); last = Math.max(last, t);
+  const limit = half - margin;
+  let first = 0, last = 1;
+  for (const axis of ['x', 'z']) {
+    const start = route.from[axis];
+    const delta = route.to[axis] - start;
+    if (Math.abs(delta) < 1e-9) {
+      if (Math.abs(start) > limit) return { first: 1, last: 0 };
+      continue;
     }
+    const enter = (-limit - start) / delta;
+    const exit = (limit - start) / delta;
+    first = Math.max(first, Math.min(enter, exit));
+    last = Math.min(last, Math.max(enter, exit));
   }
   return { first, last };
 }

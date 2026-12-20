@@ -13,13 +13,14 @@ repository are original work created for this project.
 | Package | Version | License | Used for | Ships in the build? |
 |---|---|---|---|---|
 | [three.js](https://github.com/mrdoob/three.js) | 0.180.0 | MIT | 3D rendering, math, WebGL abstraction | **Yes** (runtime) |
-| [Vite](https://github.com/vitejs/vite) | 7.3.6 | MIT | Dev server, production bundler | No (dev only) |
-| [Vitest](https://github.com/vitest-dev/vitest) | 5.0.1 | MIT | Unit tests | No (dev only) |
+| [Vite](https://github.com/vitejs/vite) | 7.3.8 | MIT | Dev server, production bundler | No (dev only) |
+| [Vitest](https://github.com/vitest-dev/vitest) | 5.1.2 | MIT | Unit tests | No (dev only) |
 | [Playwright](https://github.com/microsoft/playwright) | 1.63.0 | Apache-2.0 | End-to-end browser smoke test | No (dev only) |
 
-three.js is the only dependency that reaches a player's device. Its MIT license
-text is in `node_modules/three/LICENSE` and is reproduced in the bundled output
-by way of this notice:
+The standalone web game ships three.js. Vite embeds the MIT notice from
+`node_modules/three/LICENSE` in the HTML head. The separate source archive
+also includes native wrappers using Capacitor 8.7.1 (MIT) and its notice in
+`docs/Capacitor-LICENSE.txt`. Review native dependencies before store builds.
 
 > Copyright © 2010-2025 three.js authors — MIT License
 

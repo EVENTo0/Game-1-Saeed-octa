@@ -91,4 +91,13 @@ describe('Plane route', async () => {
     const q = routePoint(r, closestT(r, p));
     expect(Math.hypot(q.x - p.x, q.z - p.z)).toBeLessThan(1e-6);
   });
+
+  it('finds the playable segment even for a short route past a map corner', () => {
+    const target = { x: -238, z: -238 };
+    const route = planRoute(() => 0.375, 260, target);
+    const { first, last } = overMap(route, 260);
+    expect(first).toBeLessThan(0.5);
+    expect(last).toBeGreaterThan(0.5);
+    expect(routePoint(route, closestT(route, target)).x).toBeCloseTo(target.x);
+  });
 });
