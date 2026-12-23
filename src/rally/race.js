@@ -13,7 +13,7 @@ export function routeX(d,id) {
 export const heightAt=d=>1.7*Math.sin(d/33)+0.6*Math.sin(d/20);
 export function readTime(storage,course) {
   try {
-    const v=JSON.parse(storage?.getItem('sr.rally.v1.'+course.id)??'null');
+    const v=JSON.parse(storage?.getItem('octafall.rally.v1.'+course.id)??'null');
     if(v?.version===1 && Number.isFinite(v.time) && v.time>=course.targets.length*course.gap/39 && v.time<500)
       return v.time;
   } catch { /* storage is optional */ }
@@ -21,7 +21,7 @@ export function readTime(storage,course) {
 }
 export function storeTime(storage,course,time,ghost){
   try{
-    const key='sr.rally.v1.'+course.id;
+    const key='octafall.rally.v1.'+course.id;
     const raw=storage?.getItem(key);
     if (raw) {
       const old = JSON.parse(raw);

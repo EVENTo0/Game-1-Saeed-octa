@@ -4,11 +4,11 @@ import {Race,courses} from '../rally/race.js';
 // An isolated demo for the title screen and the video export. Never writes
 // to a profile or sends any match events.
 export const beats=[
- [0,'سعيد رويال','SAEED ROYALE','سعيد وأوكتا في مهمة واحدة','Two friends. One mission.'],
+ [0,'هبوط أوكتا','OCTAFALL','حين تسقط النجوم، أوكتا يستيقظ','When stars fall, OCTA wakes'],
  [3,'كثبان ليوا','LIWA DUNES','اقتنص البوابات واشحن التيربو','Hit the gates to charge your turbo'],
  [7,'غروب المرفأ','MIRFA SUNSET','اترك الغبار خلفك','Leave the dust behind'],
  [10,'ليل الحصن','MIDNIGHT FORT','أربع عشرة بوابة قبل خط النهاية','Fourteen gates to the finish'],
- [14,'نداء البرج','TOWER CALL','ست مهمات   ◆   ثلاثة سباقات','Six missions   ◆   Three races']
+ [14,'هبوط أوكتا','OCTAFALL','السقوط   ◆   المواجهة   ◆   الرالي','The Fall   ◆   Clash   ◆   Rally']
 ];
 export const duration=17;
 export class Teaser{

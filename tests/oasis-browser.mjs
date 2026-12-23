@@ -23,15 +23,15 @@ try {
   const shot = name => page.screenshot({path:'checks/oasis-'+name+'.png'});
   const pass = text => console.log('PASS',text);
   await configureGraphics(page);
-  await page.goto(pathToFileURL(resolve('dist-single/saeed-royale.html')).href);
+  await page.goto(pathToFileURL(resolve('dist-single/octafall.html')).href);
   await tap('splash');
   for (let i=0; i<5; i++) {
     await page.waitForFunction(panel=>{
-      const g=globalThis.SAEED.game, k=g.cinematic;
+      const g=globalThis.OCTAFALL.game, k=g.cinematic;
       return k?.panel===panel && k.elapsed>0 && g.cam.camera.view?.offsetX>0;
     },i);
     const state = await page.evaluate(()=>{
-      const g=globalThis.SAEED.game, r=document.querySelector('#story-next').getBoundingClientRect();
+      const g=globalThis.OCTAFALL.game, r=document.querySelector('#story-next').getBoundingClientRect();
       return [g.storyDallah.visible, g.mansour.pot.visible, g.lootView.group.visible,
         g.cam.camera.position.distanceTo(g.cinematic.from)<1e-6,
         r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth];
@@ -41,13 +41,13 @@ try {
     await tap('story-next');
   }
   pass('Arabic story frames, readable actions and reduced motion');
-  await page.waitForFunction(()=>globalThis.SAEED.game.player.inPlane);
+  await page.waitForFunction(()=>globalThis.OCTAFALL.game.player.inPlane);
   await page.waitForFunction(()=>{
-    const p=globalThis.SAEED.game.player;
+    const p=globalThis.OCTAFALL.game.player;
     return !p.inPlane && !p.dropping && p.grounded;
   },null,{timeout:240000});
   const landing=await page.evaluate(()=>{
-    const g=globalThis.SAEED.game,p=g.player.pos,goal=g.map.spawns.coffeeDrop;
+    const g=globalThis.OCTAFALL.game,p=g.player.pos,goal=g.map.spawns.coffeeDrop;
     return [g.locationAt(p.x,p.z)?.id,Math.hypot(p.x-goal.x,p.z-goal.z),
       g.cam.camera.view.enabled, g.lootView.group.visible, g.quest.state];
   });
@@ -57,15 +57,15 @@ try {
   pass('automatic landing and restored gameplay camera, '+landing[1].toFixed(2)+' m off target');
   // Isolate the inventory and handoff from random combat. The route above is unassisted.
   await page.evaluate(()=>{
-    const g=globalThis.SAEED.game,p=g.player;
+    const g=globalThis.OCTAFALL.game,p=g.player;
     g.freezeBots=true;
     const item=g.quest.item;
     Object.assign(p.pos,{x:item.x,y:0,z:item.z});
   });
-  await page.waitForFunction(()=>globalThis.SAEED.game.quest.state==='carry');
+  await page.waitForFunction(()=>globalThis.OCTAFALL.game.quest.state==='carry');
   pass('automatic pickup switches the objective');
   const airborne = await page.evaluate(()=>{
-    const g=globalThis.SAEED.game,p=g.player,m=g.map.spawns.npcMansour;
+    const g=globalThis.OCTAFALL.game,p=g.player,m=g.map.spawns.npcMansour;
     p.inventory.armor=0;p.health.value=65;p.inventory.grenades=0;p.inventory.medkits=0;
     // Approach from north of the well, outside the loose medkit's pickup radius.
     Object.assign(p.pos,{x:m.x+.25,y:4,z:m.z-3.5});
@@ -73,9 +73,9 @@ try {
     return new Promise(resolve=>requestAnimationFrame(()=>resolve([g.quest.state,p.grounded])));
   });
   assert.deepEqual(airborne,['carry',false]);
-  await page.waitForFunction(()=>globalThis.SAEED.game.quest.state==='done');
+  await page.waitForFunction(()=>globalThis.OCTAFALL.game.quest.state==='done');
   const result=await page.evaluate(()=>{
-    const g=globalThis.SAEED.game,p=g.player;
+    const g=globalThis.OCTAFALL.game,p=g.player;
     return [g.mansour.pot.visible,g.stats.coffee,p.health.value,p.inventory.armor,p.inventory.grenades,p.inventory.medkits];
   });
   assert.deepEqual(result,[true,true,100,40,2,1]);
@@ -90,7 +90,7 @@ try {
   await tap('btn-season');
   assert.equal(await page.textContent('#progress33'),'1 / 6');
   await tap('home33');await tap('lang-en');await tap('btn-story');
-  await page.waitForFunction(()=>globalThis.SAEED.game.cam.camera.view?.offsetX<0);
+  await page.waitForFunction(()=>globalThis.OCTAFALL.game.cam.camera.view?.offsetX<0);
   await shot('english');await tap('story-skip');
   pass('season stamp and mirrored English dialogue');
   await page.setViewportSize({width:802,height:292});

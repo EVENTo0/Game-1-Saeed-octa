@@ -8,6 +8,8 @@ import { Game, MatchState } from './core/game.js';
 import { HUD, Screens } from './ui/hud.js';
 import { I18n } from './ui/i18n.js';
 import { AudioSystem } from './audio/audio.js';
+import { Music } from './audio/music.js';
+import { POWER_IDS } from './octa/powers.js';
 import { InputManager } from './ui/input.js';
 import { TouchControls, isTouchDevice } from './ui/touchControls.js';
 import { setHaptics } from './ui/haptics.js';
@@ -26,6 +28,7 @@ const i18n = new I18n();
 i18n.apply();
 
 const audio = new AudioSystem();
+const music = new Music(audio);
 const hud = new HUD(i18n);
 const screens = new Screens();
 const canvas = $('game-canvas');
@@ -225,7 +228,7 @@ $('btn-story').addEventListener('click', () => story.open());
 
 function celebrate() {
   const box = $('confetti');
-  const colors = ['#8250ff', '#e8bd47', '#39e0d0', '#ff6ad5', '#ffffff'];
+  const colors = ['#5b7cff', '#ffcf7a', '#3ff0dc', '#ff7a8a', '#ffffff'];
   const frag = document.createDocumentFragment();
   for (let i = 0; i < 90; i++) {
     const d = document.createElement('i');
@@ -247,7 +250,7 @@ const skinName = (k) => (lang() === 'ar' ? k.nameAr : k.nameEn);
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
 function renderLobby() {
-  $('seal-count').textContent='◆ '+season.count+' / 6';
+  $('seal-count').textContent='◆ '+season.count+'/6';
   const pr = profile.progress;
   $('lv-num').textContent = String(pr.level);
   $('lv-fill').style.width = `${(pr.into / pr.need) * 100}%`;
@@ -257,6 +260,7 @@ function renderLobby() {
     ? `${i18n.t('record')} #${d.bestPlacement || '-'} · ${d.wins} ${i18n.t('wins')}`
     : '';
   $('app-version').textContent = `v${__APP_VERSION__}`;
+  renderMode();
   if (recoveredFromCrash) {
     $('safe-note').textContent = i18n.t('safeMode');
     $('safe-note').classList.remove('hidden');
@@ -282,6 +286,34 @@ function renderLobby() {
   renderChallenges();
   drawDropMap();
 }
+
+// Match type and OCTA's power are remembered between sessions.
+function renderMode() {
+  const clash = prefs.mode === 'clash';
+  for (const b of $('mode-pick').children) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
+  $('mode-sub').textContent = i18n.t(clash ? 'modeClashSub' : 'modeSolo');
+  $('clash-card').hidden = !clash;
+  $('drop-card').hidden = clash;
+  for (const b of document.querySelectorAll('#power-pick [data-power]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.power === prefs.power));
+    b.setAttribute('aria-label', i18n.t(`pw_${b.dataset.power}`));
+  }
+  $('power-note').replaceChildren(Object.assign(document.createElement('b'), { textContent: i18n.t(`pw_${prefs.power}`) }), ` · ${i18n.t(`pw_${prefs.power}_d`)}`);
+}
+$('mode-pick').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-mode]')?.dataset.mode;
+  if (!m) return;
+  settings.set('mode', m);
+  if (m === 'clash') chooseDrop(null);
+  audio.pickup(); renderMode();
+});
+$('power-pick').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-power]')?.dataset.power;
+  if (!POWER_IDS.includes(id)) return;
+  settings.set('power', id);
+  stage.spin = 1.6;
+  audio.pickup(); renderMode();
+});
 
 function renderChallenges() {
   const box = $('challenge-list');
@@ -408,7 +440,11 @@ function startMatch() {
   uiState = 'playing';
   canvas.classList.remove('desat');
   $('confetti').replaceChildren();
-  game.startMatch(signalRun?{drop:{x:-158,z:-166},ground:true,signal:true,coffee:true}:{ drop: dropPoint, route: game.route, coffee });
+  // story errands always run on the full island
+  const mode = signalRun || coffee ? 'fall' : prefs.mode;
+  const power = prefs.power;
+  game.startMatch(signalRun?{drop:{x:-158,z:-166},ground:true,signal:true,coffee:true,power}:{ drop: dropPoint, route: game.route, coffee, mode, power });
+  if (mode === 'clash') hud.titleCard(i18n.t('clashTitle'), i18n.t('modeClashSub'));
   coach.start();
   setPlaying(true);
   if (!touchMode) canvas.requestPointerLock?.();
@@ -432,7 +468,8 @@ function resumeMatch() {
 
 // ------------------------------------------------------------------ results
 function renderResults(prefix, sum) {
-  if(sum.placement>0 && sum.placement<=3)stamp('survivor');
+  const clash = sum.mode === 'clash';
+  if(!clash && sum.placement>0 && sum.placement<=3)stamp('survivor');
   $('call33').hidden=true;
   const t = (k) => i18n.t(k);
   const res = profile.recordMatch(sum);
@@ -441,7 +478,7 @@ function renderResults(prefix, sum) {
     ['kills', String(sum.kills)],
     ['damage', String(Math.round(sum.damage))],
     ['accuracy', `${Math.round(sum.accuracy * 100)}%`],
-    ['survived', fmtTime(sum.time)],
+    clash ? ['deaths', String(sum.deaths)] : ['survived', fmtTime(sum.time)],
   ];
   const sb = $(`${prefix}-stats`);
   sb.replaceChildren(...stats.map(([k, v]) => {
@@ -476,7 +513,7 @@ function renderResults(prefix, sum) {
       + (res.newSkins.length ? ` · ${t('unlocked')}: ${res.newSkins.map(skinName).join('، ')}` : '');
     xb.append(n);
   }
-  if (prefix === 'lose') $('lose-by').textContent = `${t('eliminatedBy')}: ${sum.killer}`;
+  if (prefix === 'lose') $('lose-by').textContent = clash ? `${t('clashPlace')} #${sum.placement}` : `${t('eliminatedBy')}: ${sum.killer}`;
 }
 
 game.events.on('player:landed', ({ location }) => {
@@ -501,7 +538,7 @@ game.events.on('match:win', (sum) => {
 });
 game.events.on('match:lose', (sum) => {
   coach.stop();
-  canvas.classList.add('desat');
+  if (sum.mode !== 'clash') canvas.classList.add('desat');
   renderResults('lose', sum);
   setTimeout(() => {
     if (game.state !== MatchState.LOST) return;
@@ -574,6 +611,8 @@ function applySetting(k, v) {
     case 'damageNumbers': hud.showDamageNumbers = v; break;
     case 'layout': applyLayout(v); break;
     case 'volume': audio.setVolume(v); break;
+    case 'music': music.setVolume(v); break;
+    case 'sky': game.weather = v; break;
     default: break;
   }
 }
@@ -683,7 +722,11 @@ const coach = {
       if (Math.abs(p.yaw - this.yaw0) > 0.6) { this.stage = 'fire'; this.shots0 = game.stats.shots; }
     } else if (this.stage === 'fire') {
       hud.hint(this.key('hintFire'));
-      if (game.stats.shots > this.shots0) { this.stop(); profile.completeTutorial(); }
+      if (game.stats.shots > this.shots0) { hud.hint(''); profile.completeTutorial(); this.stage = 'power'; }
+    } else if (this.stage === 'power') {
+      // the last lesson waits until OCTA has actually charged
+      hud.hint(game.octaRun.power.ready ? this.key('hintPower') : '');
+      if (game.octaRun.power.uses > 0) this.stop();
     }
   },
 };
@@ -691,6 +734,7 @@ const coach = {
 // ------------------------------------------------------------------ loop
 let last = performance.now();
 let fpsAcc = 0, fpsFrames = 0, fps = 0;
+let lastHeat = 0, hotUntil = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -706,6 +750,13 @@ function frame(now) {
 
   // One bad frame must not end the session: record it and keep running.
   try {
+    // the score follows the fight: percussion while shots are flying, strings otherwise
+    const heat = game.stats.shots + game.stats.damage - game.player.health.value;
+    if (heat !== lastHeat) { lastHeat = heat; hotUntil = now + 9000; }
+    music.set(['menu', 'splash', 'season', 'story', 'settings'].includes(uiState) ? 'lobby'
+      : uiState === 'playing' ? (now < hotUntil || game.octaRun.clash ? 'fight' : 'calm')
+        : driving ? 'fight' : null);
+    if (!document.hidden) music.update();
     if(uiState==='film'){advanceFilm(dt);return}
     if (uiState === 'rally') { rally.frame(dt); return; }
     if(['splash','menu','season'].includes(uiState)){
@@ -750,6 +801,6 @@ requestAnimationFrame(frame);
 goSplash();
 
 // Expose for the smoke test / debugging — not used by gameplay.
-globalThis.SAEED = { game, input, hud, i18n, profile, settings, editor, startMatch, goMenu, pauseMatch, resumeMatch, setDrop: (p, { routeThrough = true } = {}) => {
+globalThis.OCTAFALL = { music, game, input, hud, i18n, profile, settings, editor, startMatch, goMenu, pauseMatch, resumeMatch, setDrop: (p, { routeThrough = true } = {}) => {
     chooseDrop(p,false,routeThrough);
   } };

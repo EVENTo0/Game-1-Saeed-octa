@@ -23,6 +23,7 @@ const DENSITY = { low: 0.25, med: 1, high: 1.9 };
 export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0xeee0c6) } = {}) {
   const group = new THREE.Group();
   const disposables = [];
+  let mountainMat;
   const rng = rngFrom(4242);
   const half = map.half ?? 260;
   const k = DENSITY[quality] ?? 1;
@@ -64,7 +65,7 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, flatShading: true });
+    const mat = mountainMat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, flatShading: true });
     const m = new THREE.Mesh(geo, mat);
     m.frustumCulled = false;
     m.renderOrder = -0.5;
@@ -197,6 +198,12 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
 
   return {
     group,
+    /** Follow the time of day: far mountains and clouds carry the sky's colour. */
+    tint(a) {
+      mountainMat.color.set(a.mountain);
+      cloudMat.color.set(a.cloud);
+      cloudMat.emissive.set(a.cloud).multiplyScalar(0.7);
+    },
     update(dt, camera, t) {
       clouds.position.x = Math.sin(t * 0.004) * 120;   // slow drift, no visible wrap
       if (dust) {

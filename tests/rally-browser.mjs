@@ -16,8 +16,8 @@ const shot=async n=>p.screenshot({path:'checks/'+n+'.png'});
 const pass=s=>console.log('PASS',s);
 try{
  await configureGraphics(p);
-  await p.goto(pathToFileURL(resolve('dist-single/saeed-royale.html')).href);
- await p.waitForFunction(()=>!!globalThis.SAEED,null,{timeout:65000});await shot('start');
+  await p.goto(pathToFileURL(resolve('dist-single/octafall.html')).href);
+ await p.waitForFunction(()=>!!globalThis.OCTAFALL,null,{timeout:65000});await shot('start');
  await tap('splash');await tap('story-skip');await p.waitForTimeout(680);await shot('lobby');
  assert.equal(await p.textContent('#app-version'),'v'+JSON.parse(readFileSync('package.json','utf8')).version);pass('offline boot and lobby');
  await tap('btn-rally');await p.waitForTimeout(550);await shot('intro');
@@ -108,8 +108,8 @@ try{
  const first=await p.textContent('#story-heading');await tap('story-next');await tap('story-back');
  assert.equal(first,await p.textContent('#story-heading'));pass('story back');
  for(let i=0;i<5;i++)await tap('story-next');
- await p.waitForFunction(()=>globalThis.SAEED.game.state==='playing');
- const data=await p.evaluate(()=>{const g=globalThis.SAEED.game;return [g.quest.poi,g.dropTarget.x,g.map.spawns.coffeeDrop.x,g.quest.item.x,g.map.spawns.coffeeDallah.x]});
+ await p.waitForFunction(()=>globalThis.OCTAFALL.game.state==='playing');
+ const data=await p.evaluate(()=>{const g=globalThis.OCTAFALL.game;return [g.quest.poi,g.dropTarget.x,g.map.spawns.coffeeDrop.x,g.quest.item.x,g.map.spawns.coffeeDallah.x]});
  assert.equal(data[0],'village');assert.equal(data[1],data[2]);assert.equal(data[3],data[4]);pass('coffee story triggers correct landing and quest');
  await p.waitForSelector('#drop-chip:not(.hidden)');
  await p.waitForSelector('#coach-hint:not(.hidden)');

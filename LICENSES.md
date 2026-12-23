@@ -2,7 +2,7 @@
 
 ## Project
 
-**SAEED ROYALE — سعيد رويال** © EVENTO Project Development.
+**OCTAFALL — هبوط أوكتا** © EVENTO Project Development.
 All game code, design, characters, weapon designs, names and UI in this
 repository are original work created for this project.
 
@@ -19,8 +19,7 @@ repository are original work created for this project.
 
 The standalone web game ships three.js. Vite embeds the MIT notice from
 `node_modules/three/LICENSE` in the HTML head. The separate source archive
-also includes native wrappers using Capacitor 8.7.1 (MIT) and its notice in
-`docs/Capacitor-LICENSE.txt`. Review native dependencies before store builds.
+of SAEED ROYALE has native wrappers; OCTAFALL does not ship any.
 
 > Copyright © 2010-2025 three.js authors — MIT License
 
@@ -48,6 +47,7 @@ as files. Same for the sky and its environment map (`src/world/sky.js`).
 | VFX (muzzle flash, tracers, impacts) | Pooled primitive meshes in `src/combat/effects.js` | Original |
 | All audio (shots, hits, reload, pickup, heal, zone warning, victory, defeat) | Synthesised live with WebAudio oscillators and noise buffers in `src/audio/audio.js` | Original — no sample files |
 | Surface textures (sand, mud brick, concrete, rock, wood, cloth, armour) | Value-noise/fbm height fields generated at load in `src/world/textures.js`; normal maps derived from the same height fields | Original — no texture files |
+| Music | Generated note by note at runtime in `src/audio/music.js` | Original — no recordings |
 | Sky and environment lighting | Gradient + sun-disc shader in `src/world/sky.js`, baked to an environment map at startup | Original — no HDRI files |
 | Fonts | System font stack (`Noto Kufi Arabic`, `Segoe UI`, `Tahoma`, system-ui). Nothing is downloaded; whichever the device already has is used. | N/A |
 | Icons | Unicode characters and one emoji (🐙) rendered by the device font | N/A |
@@ -68,7 +68,7 @@ source whose licence is explicit per file.
 
 ## Genre reference statement
 
-SAEED ROYALE is a third-person mobile battle-royale-genre game. No code, art,
+OCTAFALL is a third-person mobile battle-royale-genre game. No code, art,
 audio, maps, characters, names, branding, UI or proprietary mechanics were taken
 from PUBG, PUBG Mobile, or any other commercial title. The genre is a reference;
 every asset and system here was written from scratch for EVENTO.

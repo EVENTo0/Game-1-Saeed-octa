@@ -195,8 +195,11 @@ export class Player {
   }
 
   /** Armour soaks a share of each hit until it runs out. Returns health lost. */
-  takeDamage(amount, t = 0) {
+  takeDamage(amount, t = 0, { pierce = false } = {}) {
     this.cancelHeal();
+    // OCTA's bubble goes first. The storm (pierce) ignores it.
+    if (this.guard && !pierce) amount = this.guard.absorb(amount);
+    if (amount <= 0) return 0;
     const inv = this.inventory;
     if (inv.armor > 0 && amount > 0) {
       const soaked = Math.min(inv.armor, amount * CONFIG.armor.absorb);

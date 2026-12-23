@@ -58,7 +58,7 @@ it('leaves previous time-only saves playable and protects future versions', () =
   storeTime(s,c,45);
   expect(readTime(s,c)).toBe(45);
   expect(loadGhost(s,c,45)).toBeNull();
-  s.setItem('sr.rally.v1.' + c.id, JSON.stringify({time:45, version:1, ghost:{v:2}}));
+  s.setItem('octafall.rally.v1.' + c.id, JSON.stringify({time:45, version:1, ghost:{v:2}}));
   expect(storeTime(s,c,40)).toBe(false);
   expect(readTime(s,c)).toBe(45);
   expect(loadGhost({getItem(){throw Error('no storage')}}, c, 45)).toBeNull();

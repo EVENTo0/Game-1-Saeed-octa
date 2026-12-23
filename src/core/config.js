@@ -1,4 +1,4 @@
-// SAEED ROYALE — central tunables. Keep gameplay numbers here, not in systems.
+// OCTAFALL — central tunables. Keep gameplay numbers here, not in systems.
 export const CONFIG = {
   world: {
     size: 220,            // playable square, metres

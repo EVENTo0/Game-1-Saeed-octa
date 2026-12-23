@@ -11,6 +11,7 @@ export const TABS = [
     { k: 'quality', type: 'seg' },
     { k: 'fpsCap', type: 'seg' },
     { k: 'camera', type: 'seg' },
+    { k: 'sky', type: 'seg' },
     { k: 'brightness', type: 'range', pct: true },
     { k: 'showFps', type: 'toggle' },
   ] },
@@ -33,6 +34,7 @@ export const TABS = [
   ] },
   { id: 'audio', items: [
     { k: 'volume', type: 'range', pct: true },
+    { k: 'music', type: 'range', pct: true },
     { type: 'lang' },
     { type: 'action', id: 'btn-reset-all', label: 'resetAll' },
   ] },

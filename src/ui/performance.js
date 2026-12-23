@@ -42,7 +42,7 @@ export function bindPerformancePanel(meter, i18n) {
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'SAEED_ROYALE_' + data.version + '_FPS.json';
+    link.download = 'OCTAFALL_' + data.version + '_FPS.json';
     document.body.append(link);
     link.click();
     link.remove();

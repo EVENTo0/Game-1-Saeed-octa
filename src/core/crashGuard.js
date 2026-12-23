@@ -3,8 +3,8 @@
  * tab, usually for memory on a phone) and remembers the last script error.
  * Storage is injected so this is unit tested without a browser.
  */
-const RUN_KEY = 'saeed_running_v1';
-const ERR_KEY = 'saeed_last_error_v1';
+const RUN_KEY = 'octafall_running_v1';
+const ERR_KEY = 'octafall_last_error_v1';
 
 export class CrashGuard {
   constructor(storage = null, now = () => Date.now()) {

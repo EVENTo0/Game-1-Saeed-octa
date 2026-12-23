@@ -102,6 +102,23 @@ export class AudioSystem {
     src.start(t); src.stop(t + 0.9);
     this._blip(55, 0.6, 'sine', 0.5 * k);
   }
+  /** OCTA's powers and the falling star. */
+  pulse() { this._sweep(300, 1500, 0.35, 'sine', 0.2); setTimeout(() => this._sweep(1500, 500, 0.5, 'sine', 0.1), 180); }
+  shield() { this._sweep(180, 520, 0.45, 'triangle', 0.24); }
+  leap() { this._sweep(220, 900, 0.22, 'sawtooth', 0.1); }
+  starFall(seconds = 7) { this._sweep(2400, 260, seconds, 'sine', 0.07); }
+  starTake() { [784, 988, 1175, 1568].forEach((f, i) => setTimeout(() => this._blip(f, 0.28, 'triangle', 0.18), i * 70)); }
+  _sweep(from, to, dur, type, gain) {
+    if (!this.enabled || !this.ctx) return;
+    const t = this._now(), o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.06, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
   tick(distance = 0) { if (distance < 25) this._blip(1800, 0.03, 'square', 0.06 * (1 - distance / 25)); }
   throwGrenade() { this._blip(420, 0.06, 'triangle', 0.12); }
   _blip(freq, dur, type = 'sine', gain = 0.2) {

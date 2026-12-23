@@ -11,7 +11,7 @@ export const dyes=[
  [0,0x8e55ff,'بنفسجي','Violet'],[2,0x12dac2,'فيروز الواحة','Oasis teal'],
  [4,0xff9930,'ذهب ليوا','Liwa gold'],[6,0xff507d,'ياقوت الحصن','Fort ruby']
 ];
-const key='saeed.tower.1', valid=new Set(tasks.map(t=>t[0]));
+const key='octafall.season.1', valid=new Set(tasks.map(t=>t[0]));
 export class Season{
  constructor(storage){
   this.storage=storage;this.completed=new Set();this.dye=0;this.epilogue=false;

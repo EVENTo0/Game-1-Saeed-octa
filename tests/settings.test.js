@@ -24,7 +24,7 @@ describe('settings', () => {
 
   it('persists, reloads and keeps v3.0 prefs (sensitivity, quality, volume)', () => {
     const st = memory();
-    st.setItem('saeed_prefs', JSON.stringify({ sensitivity: 1.6, quality: 'high', volume: 0.2, assist: false, junk: 5 }));
+    st.setItem('octafall_prefs', JSON.stringify({ sensitivity: 1.6, quality: 'high', volume: 0.2, assist: false, junk: 5 }));
     const s = new Settings(st);
     expect(s.get('sensitivity')).toBe(1.6);
     expect(s.get('quality')).toBe('high');

@@ -10,7 +10,7 @@ export function createInputState() {
     moveX: 0, moveZ: 0,
     lookDX: 0, lookDY: 0,
     run: false, aim: false, crouch: false, fire: false,
-    jump: false, reload: false, interact: false, swap: false, use: false, weapon: 0, grenade: false,
+    jump: false, reload: false, interact: false, swap: false, use: false, weapon: 0, grenade: false, power: false,
   };
 }
 
@@ -40,11 +40,11 @@ export class InputManager {
       lookDX: s.lookDX, lookDY: s.lookDY,
       run: s.run, aim: s.aim, crouch: s.crouch, fire: s.fire,
       jump: s.jump, reload: s.reload, interact: s.interact, swap: s.swap,
-      use: s.use, weapon: s.weapon, grenade: s.grenade,
+      use: s.use, weapon: s.weapon, grenade: s.grenade, power: s.power,
     };
     s.lookDX = 0; s.lookDY = 0;
     s.jump = false; s.reload = false; s.interact = false; s.swap = false;
-    s.use = false; s.weapon = 0;
+    s.use = false; s.weapon = 0; s.power = false;
     return out;
   }
   reset() {
@@ -78,6 +78,7 @@ export class InputManager {
         case 'Digit2': s.weapon = 2; break;
         case 'KeyC': s.crouch = !s.crouch; break;
         case 'KeyG': s.grenade = true; break;
+        case 'KeyV': s.power = true; break;
         case 'ShiftLeft': case 'ShiftRight': s.run = true; break;
         default: break;
       }

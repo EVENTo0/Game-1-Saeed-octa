@@ -10,40 +10,27 @@ After qualifying, retry the same course with Ghost race enabled. Toggle the ghos
 
 ## Survival match / البقاء
 
-SAEED ROYALE is built touch-first. Both input paths write into the *same*
+OCTAFALL is built touch-first. Both input paths write into the *same*
 input state, so gameplay code never branches on device type.
 
 ---
 
 ## 📱 Touch (phone / tablet) — landscape
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│ [minimap] [zone] [enemies]                  [weapon] [pause]  │
-│                                                               │
-│                            ✛                     ( ⇄ ) ( ✋ )  │
-│                        crosshair              ( ● FIRE )      │
-│                                                               │
-│    ◎ stick zone                          ( ⟳ ) ( ⤓ ) ( ⤒ ) ( ◎ )│
-│ [✚][═══ health ═══]                                           │
-└──────────────────────────────────────────────────────────────┘
-   LEFT: move                                RIGHT: look + act
-```
+Buttons are small, translucent and appear only while they can do something.
+Every one can be moved, resized and faded in Settings → HUD → Customise layout.
 
-| Control | Where | Action |
-|---|---|---|
-| **Virtual joystick** | Lower-left 46% × 62% of the screen | Move. The stick is *floating* — it appears wherever your thumb lands, so you never have to find it. |
-| **Push the stick fully** | — | Sprint (no separate run button) |
-| **Drag** | Anywhere on the right that is not a button | Look / turn the camera |
-| **● FIRE** | Big button, bottom-right | Fire (hold for automatic weapons) |
-| **◎ AIM** | Button | Toggle aim — tighter spread, closer camera, slower movement |
-| **⤒ JUMP** | Button | Jump |
-| **⤓ CROUCH** | Toggle button | Crouch — smaller profile, slower, steadier |
-| **⟳ RELOAD** | Button | Reload |
-| **✋ INTERACT** | Button | Pick up the loot you are standing on |
-| **⇄ SWITCH** | Button | Swap between your two weapon slots |
-| **✚ MED KIT** | Bottom-left, next to health | Use a med kit (+45 HP over 1.6s) |
-| **❚❚** | Top-right | Pause |
+| Control | Action |
+|---|---|
+| **Stick** (lower left, floats to your thumb) | Move. Push it fully to sprint. |
+| **Drag** on open screen at the right | Look |
+| **Fire** (right, plus an optional one at the left) | Fire. Drag off it to keep aiming. |
+| **Aim** | Toggle aim or scope |
+| **OCTA's power** (teal ring, left of the fire button) | The ring fills with charge. Tap when it glows. Stars above it show its level. |
+| **Grenade** | Hold to see the arc, release to throw |
+| **Jump, crouch, reload, med kit** | As shown |
+| **Item pill** | Pick up, drive or get out |
+| **Second weapon slot** | Swap weapons |
 
 ### Reading the HUD in a fight
 
@@ -54,7 +41,6 @@ input state, so gameplay code never branches on device type.
   the bottom means the shot came from behind you.
 
 Design notes:
-- Every touch target is at least 52 px, and 60 px on normal-height screens.
 - Multi-touch is tracked per pointer id — move, look and fire work simultaneously.
 - AIM, CROUCH and sprint are **toggles**, not holds, because holding a button
   while also moving and looking needs a third thumb.
@@ -68,6 +54,8 @@ Design notes:
 | Key | Action |
 |---|---|
 | `W` `A` `S` `D` | Move |
+| `V` | OCTA's power |
+| `G` (hold) | Aim a grenade, release to throw |
 | Mouse | Look (click the canvas once to capture the pointer) |
 | `Shift` | Sprint |
 | Left Click | Fire |

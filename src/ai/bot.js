@@ -49,6 +49,8 @@ export class Bot {
     this.scanIn = 0;
     // Like a real player: loot the landing spot first, then rotate to the zone.
     this.age = 0;
+    this.dryFor = 0;
+    this.hunting = false;      // Clash: jog toward the nearest enemy instead of strolling
     this.role=['scout','guard','flanker'][Array.from(this.id).reduce((n,c)=>n+c.codePointAt(0),0)%3];
     this.foe=null;this.tactic='patrol';this.turnIn=0;this.flankSide=1;
     this.lootUntil = CONFIG.bots.lootTime[0] + this.rng() * (CONFIG.bots.lootTime[1] - CONFIG.bots.lootTime[0]);
@@ -114,7 +116,7 @@ export class Bot {
     this.retargetIn -= dt;
 
     const playerAlive = player && player.alive;
-    const seesPlayer = playerAlive && !player.inPlane && !player.dropping && this.canSee(player.chest, colliders, player.concealed);
+    const seesPlayer = playerAlive && !ctx.ignorePlayer && !player.inPlane && !player.dropping && this.canSee(player.chest, colliders, player.concealed);
 
     // Other bots are enemies too: everyone fights everyone, as in any battle
     // royale. Scan for rivals a few times a second, not every frame.
@@ -166,7 +168,7 @@ export class Bot {
     // --- steering ---
     const dx = this.target.x - this.pos.x, dz = this.target.z - this.pos.z;
     const distToTarget = Math.hypot(dx, dz);
-    let speed = this.state === BotState.WANDER ? B.walkSpeed : B.chaseSpeed;
+    let speed = this.state === BotState.WANDER && !this.hunting ? B.walkSpeed : B.chaseSpeed;
     let stopAt = this.state === BotState.ENGAGE ? 12 : 1.4;
     if (this.state === BotState.FLEE_ZONE) { speed = B.chaseSpeed; stopAt = 1.2; }
 
@@ -249,6 +251,10 @@ export class Bot {
     }
 
     // --- shooting ---
+    // A rival that has shot itself dry finds a couple of magazines off screen
+    // after a while, instead of following people round with an empty gun.
+    this.dryFor = this.weapon.mag === 0 && this.weapon.reserve === 0 ? this.dryFor + dt : 0;
+    if (this.dryFor > 6) this.weapon.reserve = this.weapon.def.magSize * 2;
     if (this.weapon.needsReload() && this.weapon.mag === 0) this.weapon.startReload();
     if (this.alive && !safe && sees && this.sightTimer >= B.reactionTime && !this.weapon.reloading && !ctx.holdFire) {
       const d = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);

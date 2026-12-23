@@ -7,6 +7,8 @@ import { buildMap } from '../world/mapData.js';
 import { buildWorld, buildZoneVisual } from '../world/worldView.js';
 import { createSky } from '../world/sky.js';
 import { buildScenery } from '../world/scenery.js';
+import { ATMOSPHERES, nextAtmosphere } from '../world/atmosphere.js';
+import { OctaRuntime } from '../octa/runtime.js';
 import { LootView } from '../world/lootView.js';
 import { Player } from '../player/player.js';
 import { Bot } from '../ai/bot.js';
@@ -103,12 +105,15 @@ export class Game {
     this.pixelRatioMax = this._pixelCap(quality);
     this.pixelRatio = this.pixelRatioMax;
     this._resTimer = 0;
+    this.octaRun = new OctaRuntime(this);
+    this.weather = 'auto';      // Settings: auto | dusk | night | day
   }
 
   static freshStats() {
     return {
       shots: 0, hits: 0, damage: 0, kills: 0, placement: 0, time: 0, won: false, killer: null,
       coffee: false, grenadeKills: 0, driven: 0, airdrops: 0,
+      powers: 0, stars: 0, mode: 'fall',
     };
   }
 
@@ -161,10 +166,31 @@ export class Game {
     this.scene.fog.near = q.fogNear;
     this.scene.fog.far = q.fogFar;
     this.sun.castShadow = q.shadows;
-    this.scene.environment = q.env ? this.envMap : null;
+    this.setAtmosphere(this.atmosphere);
     // Texture resolution is baked at load, so changing it needs a reload; the
     // settings UI says so rather than silently doing nothing.
     this.qualityNeedsReload = (name === 'low') !== (this.builtQuality === 'low');
+  }
+
+  /** Time of day: 'dusk' | 'night' | 'day'. Cheap to switch between matches. */
+  setAtmosphere(id) {
+    const a = ATMOSPHERES[id] ?? ATMOSPHERES.dusk;
+    this.atmosphere = ATMOSPHERES[id] ? id : 'dusk';
+    this.sky.apply(a);
+    if ((QUALITY[this.quality] ?? QUALITY.med).env) {
+      this.envMaps[this.atmosphere] ??= this.sky.buildEnvironment(this.renderer);
+      this.scene.environment = this.envMaps[this.atmosphere];
+    } else this.scene.environment = null;
+    this.scene.environmentIntensity = a.env;
+    this.scene.fog.color.copy(this.sky.horizonColor());
+    const v = new THREE.Vector3(...a.sun).normalize();
+    this.sunDir = { x: v.x, y: v.y, z: v.z };
+    this.sun.color.set(a.sunColor); this.sun.intensity = a.sunIntensity;
+    // without the environment map (LOW) the fill has to do its work too
+    this.hemi.color.set(a.hemiSky); this.hemi.groundColor.set(a.hemiGround);
+    this.hemi.intensity = a.hemi * (this.scene.environment ? 1 : 1.7);
+    this.scenery.tint(a);
+    this.world.setGlow(a.glow);
   }
 
   _initScene() {
@@ -175,12 +201,9 @@ export class Game {
     // ---- sky: both the backdrop and the source of ambient light ----
     this.sky = createSky({ sunDirection: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z) });
     this.scene.add(this.sky.mesh);
-    const horizon = this.sky.horizonColor();
-    this.scene.fog = new THREE.Fog(horizon, q.fogNear, q.fogFar);
-
-    this.envMap = q.env ? this.sky.buildEnvironment(this.renderer) : null;
-    this.scene.environment = this.envMap;
-    this.scene.environmentIntensity = 1.15;
+    this.scene.fog = new THREE.Fog(this.sky.horizonColor(), q.fogNear, q.fogFar);
+    this.envMaps = {};              // one per time of day, rendered on first use
+    this.sunDir = SUN_DIR;
 
     // ---- direct sun ----
     // Still only two light sources; the rest of the ambient comes from the
@@ -196,12 +219,14 @@ export class Game {
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     // Interiors get no sun at all, so the hemisphere fill has to carry them.
-    this.scene.add(new THREE.HemisphereLight(0xbfd8ff, 0xc9a97c, 0.9));
+    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0xc9a97c, 0.9);
+    this.scene.add(this.hemi);
 
     this.world = buildWorld(this.map, { quality: this.quality });
     this.scene.add(this.world.group);
     this.scenery = buildScenery(this.map, { quality: this.quality, horizon: this.sky.horizonColor() });
     this.scene.add(this.scenery.group);
+    this.setAtmosphere('dusk');
 
     this.zoneVisual = buildZoneVisual();
     this.scene.add(this.zoneVisual.group);
@@ -308,6 +333,10 @@ export class Game {
   startMatch(opts = {}) {
     this._autoAt = -Infinity;
     this.matchTime = 0;
+    this.setAtmosphere(nextAtmosphere(this.weather, this._lastSky, this.rng));
+    this._lastSky = this.atmosphere;
+    const clash = opts.mode === 'clash';
+    if (clash) opts = { ...opts, ground: true, drop: null };
     this.cinematic = null;
     this.timeScale = 1;
     this._orbit = undefined;
@@ -344,7 +373,7 @@ export class Game {
     this._lastKillAt = -99;
     this._streak = 0;
     this.playerAnim = new ProceduralAnimator(this.playerView.rig);
-    this.zone.reset();
+    this.zone = new SafeZone(this.map.center);
     this.airdrop.reset();
     this.dropView.visible = false;
     this.loot.reset(this.map.lootSpots);
@@ -413,9 +442,19 @@ export class Game {
     });
     this.botViews.forEach(({ view }) => { view.root.visible = true; });
 
+    this.octaRun.start({ power: opts.power, clash });
+    this.stats.mode = clash ? 'clash' : 'fall';
+    if (clash) this.quest = { state: 'done' };        // no errands in the arena
     this.state = MatchState.PLAYING;
     if(opts.signal)this._spreadBotsFrom(this.player.pos,0);
     this.events.emit('match:start');
+  }
+
+  resetPlayerPose() { this.playerAnim = new ProceduralAnimator(this.playerView.rig); }
+  /** Stand a rival back up after a respawn (the death pose is sticky). */
+  resetBotPose(i) {
+    const bv = this.botViews[i];
+    if (bv) bv.anim = new ProceduralAnimator(bv.view.rig);
   }
 
   _groundLoot(items) {
@@ -773,8 +812,11 @@ export class Game {
     if (interact && p.vehicle) { this._exitBuggy(); interact = false; }
 
     // --- movement / physics ---
-    this.player.update(dt, pin, this.colliders);
+    // a leap covers over a metre a frame on a slow phone: step it finely so it cannot pass a wall
+    const steps = Math.hypot(p.vel.x, p.vel.z) > 9 && onFoot ? 3 : 1;
+    for (let i = 0; i < steps; i++) this.player.update(dt / steps, i ? { ...pin, jump: false } : pin, this.colliders);
     if (p.vehicle) this._updateDriving(dt, input);
+    this.octaRun.update(dt, input);
     const held = this.player.inventory.weapon;
     this.player.scopeFov = this.player.aiming && held?.def.scope && !held.reloading ? held.def.scope.fov : 0;
     this.player.concealed = this.player.crouching && (this.map.bushes ?? []).some(
@@ -848,6 +890,7 @@ export class Game {
       // Brief spawn protection so the round does not open with the player being
       // shot before they have even looked around.
       holdFire: this.player.inPlane || this.player.dropping || this.matchTime - this._landedAt < CONFIG.match.spawnGrace,
+      ignorePlayer: this.octaRun.protected,
       onShoot: (bot, accurate, dist) => this._botShoot(bot, accurate, dist),
       rivals: this.bots,
       onShootBot: (bot, rival, accurate, dist) => this._botShootBot(bot, rival, accurate, dist),
@@ -874,7 +917,7 @@ export class Game {
     for (const b of this.buggies) if (b !== p.vehicle && Math.abs(b.speed) > 0) b.update(dt, { throttle: 0, steer: 0 }, this.colliders);
 
     // --- supply drop ---
-    const ev = this.airdrop.update(dt, this.matchTime, this.zone, this.colliders, this.rng);
+    const ev = this.octaRun.clash ? null : this.airdrop.update(dt, this.matchTime, this.zone, this.colliders, this.rng);
     if (ev === 'incoming') {
       this.hud.banner(this.i18n.t('airdropIncoming'), this.i18n.t('airdropSub'));
       this.audio.zoneWarn();
@@ -899,7 +942,7 @@ export class Game {
     const airborne = this.player.inPlane || this.player.dropping;
     const zd = airborne ? 0 : this.zone.damageFor(this.player.pos.x, this.player.pos.z, dt);
     if (zd > 0) {
-      this.player.takeDamage(zd, this.time);
+      this.player.takeDamage(zd, this.time, { pierce: true });
       this._zoneTick = (this._zoneTick ?? 0) + dt;
       if (this._zoneTick > 0.85) {
         this._zoneTick = 0;
@@ -938,8 +981,10 @@ export class Game {
 
     // --- win / lose ---
     if (this.state === MatchState.PLAYING) {
-      if (!this.player.alive) this._lose();
-      else if (this.aliveBots === 0) this._win();
+      const clash = this.octaRun.clash;
+      if (clash?.over) { if (clash.place === 1) this._win(); else { this.killer = null; this._lose(true); } }
+      else if (!this.player.alive) this._lose();
+      else if (this.aliveBots === 0 && !clash) this._win();
     }
 
     this._updateVisualsOnly(dt);
@@ -1071,11 +1116,13 @@ export class Game {
     // small map without a huge shadow map).
     this.sun.target.position.set(this.player.pos.x, 0, this.player.pos.z);
     this.sun.position.set(
-      this.player.pos.x + SUN_DIR.x * 120,
-      SUN_DIR.y * 120,
-      this.player.pos.z + SUN_DIR.z * 120,
+      this.player.pos.x + this.sunDir.x * 120,
+      this.sunDir.y * 120,
+      this.player.pos.z + this.sunDir.z * 120,
     );
     this.sky.mesh.position.copy(this.cam.camera.position);
+    this.sky.uniforms.uTime.value = this.time;
+    this.octaRun.draw(dt);
     this.scenery.update(dt, this.cam.camera, this.time);
   }
 
@@ -1262,6 +1309,7 @@ export class Game {
     bot.health.damage(amount, this.time);
     const dealt = Math.max(0, hpBefore - bot.health.value);
     this.stats.damage += dealt;
+    this.octaRun.onDamage(dealt);
     const killed = before && !bot.alive;
     const at = point ?? bot.chest;
     const scr = this._toScreen(at);
@@ -1275,6 +1323,7 @@ export class Game {
     if (killed) {
       this.player.kills += 1;
       this.stats.kills = this.player.kills;
+      this.octaRun.onKill();
       this._onBotDeath(bot, 'player', weaponId);
     }
     return killed;
@@ -1316,6 +1365,7 @@ export class Game {
     const i = this.bots.indexOf(bot);
     const bv = this.botViews[i];
     if (bv) bv.anim.play(AnimState.DEATH);
+    this.octaRun.botDown(bot, cause === 'player' ? 'player' : killer?.id ?? null);
     this.events.emit('bot:death', { bot, cause });
   }
 
@@ -1420,7 +1470,9 @@ export class Game {
     s.kills = this.player.kills;
     s.time = this.matchTime;
     s.won = won;
-    s.placement = won ? 1 : this.aliveBots + 1;
+    const clash = this.octaRun.clash;
+    s.placement = clash ? clash.place : won ? 1 : this.aliveBots + 1;
+    s.deaths = clash?.deaths ?? 0;
     s.killer = won ? null : (this.killer ? this.botName(this.killer) : this.i18n.t(this._deathCause ?? 'zoneKiller'));
     s.accuracy = s.shots ? s.hits / s.shots : 0;
     return { ...s };
@@ -1433,15 +1485,19 @@ export class Game {
     haptics.victory();
     this.events.emit('match:win', this._summary(true));
   }
-  _lose() {
+  /** `final` ends a Clash on the clock; otherwise a Clash death only queues a respawn. */
+  _lose(final = false) {
     if (this.state !== MatchState.PLAYING) return;
+    if (!final && this.octaRun.playerDown(this.killer?.id ?? null)) return;
     this.state = MatchState.LOST;
     this.audio.defeat();
     haptics.death();
     const sum = this._summary(false);
-    this.timeScale = 0.3;                         // slow motion while the kill-cam turns
-    this.hud.killFeed(sum.killer, this.i18n.t('saeed'), '', false);
-    this.hud.banner(this.i18n.t('eliminatedBy'), sum.killer, 'bad');
+    if (final !== true) {
+      this.timeScale = 0.3;                       // slow motion while the kill-cam turns
+      this.hud.killFeed(sum.killer, this.i18n.t('saeed'), '', false);
+      this.hud.banner(this.i18n.t('eliminatedBy'), sum.killer, 'bad');
+    }
     this.events.emit('match:lose', sum);
   }
 
@@ -1491,7 +1547,8 @@ export class Game {
     clearCharacterMaterials();
     clearSharedTextures();
     this.sky?.dispose();
-    this.envMap?.dispose();
+    Object.values(this.envMaps).forEach((t) => t.dispose());
+    this.octaRun.dispose();
     this.effects.dispose();
     this.lootView.dispose();
     this.world.dispose();

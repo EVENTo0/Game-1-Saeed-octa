@@ -13,7 +13,7 @@ const C = {
   mud: 0xc2a179,
   mudDark: 0x9c7d59,
   concrete: 0x8d8b84,
-  tent: 0x6d5a44,
+  tent: 0x9c8262,
   rock: 0x9a8a78,
   wood: 0x7a5533,
   water: 0x2b8fa8,
@@ -48,7 +48,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
       color,
       roughness: t ? t.roughness : (opts.roughness ?? 0.9),
       metalness: t ? t.metalness : (opts.metalness ?? 0.0),
-      map: t ? t.map : null,
+      map: t && surface !== 'cloth' ? t.map : null,    // cloth's albedo is nearly black: weave only
       normalMap: t ? t.normalMap : null,
       normalScale: t ? new THREE.Vector2(opts.normalScale ?? 1, opts.normalScale ?? 1) : undefined,
       ...opts.material,
@@ -69,6 +69,9 @@ export function buildWorld(map, { quality = 'med' } = {}) {
   const matRoad = M(C.road, 'sand', { normalScale: 0.4 });
   const matBush = M(C.bush, null, { roughness: 0.9 });
   const matWindow = M(C.window, null, { roughness: 0.35, metalness: 0.1 });
+  const matWindowLit = M(C.window, null, { roughness: 0.35, metalness: 0.1, material: { emissive: 0xffa850 } });
+  let windowN = 0;
+  const pane = () => (windowN++ % 5 < 3 ? matWindowLit : matWindow);      // most homes are awake after dark
   const matSandbag = M(0xb9a27a, 'cloth');
   const matContainer = C.containers.map((c) => M(c, 'concrete', { metalness: 0.3, roughness: 0.5 }));
   const matCanopy = [C.canopyA, C.canopyB, C.canopyC].map((c) => M(c, 'cloth'));
@@ -181,8 +184,8 @@ export function buildWorld(map, { quality = 'med' } = {}) {
       for (let i = 0; i < count; i++) {
         const off = -((count - 1) * 3.2) / 2 + i * 3.2;
         for (const wy of rows) {
-          if (horiz) boxMesh(matWindow, b.x + off, wy, b.z + (side === 'n' ? -1 : 1) * (b.d / 2 + 0.19), 1.1, 1.2, 0.06);
-          else boxMesh(matWindow, b.x + (side === 'w' ? -1 : 1) * (b.w / 2 + 0.19), wy, b.z + off, 0.06, 1.2, 1.1);
+          if (horiz) boxMesh(pane(), b.x + off, wy, b.z + (side === 'n' ? -1 : 1) * (b.d / 2 + 0.19), 1.1, 1.2, 0.06);
+          else boxMesh(pane(), b.x + (side === 'w' ? -1 : 1) * (b.w / 2 + 0.19), wy, b.z + off, 0.06, 1.2, 1.1);
         }
       }
     }
@@ -473,9 +476,15 @@ export function buildWorld(map, { quality = 'med' } = {}) {
 
   const stats = mergeStatics(group);
 
+  const lamps = buildLamps(map, group, disposables);
   return {
     group,
     stats,
+    /** 0 by day; windows and lanterns come on after sunset. */
+    setGlow(k) {
+      matWindowLit.emissiveIntensity = k * 1.5;
+      lamps.set(k);
+    },
     textures,
     dispose() {
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
@@ -578,6 +587,48 @@ function mergeStatics(group) {
   return { meshesBefore: before, meshesAfter: after };
 }
 
+/**
+ * A lantern beside every door with a pool of warm light on the sand: three
+ * instanced batches and no real lights, so night costs a phone nothing.
+ */
+function buildLamps(map, group, disposables) {
+  const spots = map.buildings.filter((b) => b.style !== 'tent').map((b) => {
+    const h = b.door === 'n' || b.door === 's', s = b.door === 'n' || b.door === 'w' ? -1 : 1;
+    const out = (h ? b.d : b.w) / 2 + 0.3;
+    return h ? { x: b.x + 1.45, z: b.z + s * out, ox: 0, oz: s } : { x: b.x + s * out, z: b.z + 1.45, ox: s, oz: 0 };
+  });
+  const c = 64, cv = document.createElement('canvas'); cv.width = cv.height = c;
+  const g = cv.getContext('2d'), rg = g.createRadialGradient(c / 2, c / 2, 0, c / 2, c / 2, c / 2);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.4, 'rgba(255,255,255,.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, c, c);
+  const tex = new THREE.CanvasTexture(cv);
+  const cageMat = new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: 0.6, metalness: 0.5 });
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffa040, emissiveIntensity: 0 });
+  const poolMat = new THREE.MeshBasicMaterial({ color: 0xff9a45, map: tex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const parts = [
+    [new THREE.BoxGeometry(0.2, 0.08, 0.2), cageMat, 2.42],
+    [new THREE.OctahedronGeometry(0.14), bulbMat, 2.24],
+    [new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2), poolMat, 0.06],
+  ];
+  const m = new THREE.Matrix4();
+  const meshes = parts.map(([geo, mat, y], k) => {
+    const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+    spots.forEach((s, i) => { const o = k === 2 ? 1.5 : 0; inst.setMatrixAt(i, m.makeTranslation(s.x + s.ox * o, y, s.z + s.oz * o)); });
+    inst.frustumCulled = false;
+    group.add(inst);
+    disposables.push(mat, inst);
+    return inst;
+  });
+  disposables.push(tex);
+  return {
+    set(k) {
+      bulbMat.emissiveIntensity = k * 3;
+      poolMat.opacity = Math.min(0.6, k * 0.42);
+      meshes[2].visible = k > 0;
+    },
+  };
+}
+
 /** Translucent cylinder marking the safe-zone boundary. */
 export function buildZoneVisual() {
   // Kept deliberately short: a tall wall would tint the whole sky from the
@@ -585,13 +636,13 @@ export function buildZoneVisual() {
   const WALL_H = 22;
   const geo = new THREE.CylinderGeometry(1, 1, WALL_H, 48, 1, true);
   const mat = new THREE.MeshBasicMaterial({
-    color: 0x7a5cff, transparent: true, opacity: 0.10,
+    color: 0x35d6d0, transparent: true, opacity: 0.10,
     side: THREE.DoubleSide, depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = WALL_H / 2;
   const ringGeo = new THREE.RingGeometry(0.985, 1, 64);
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xbda6ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x9ff7ee, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(ringGeo, ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.08;
@@ -604,8 +655,8 @@ export function buildZoneVisual() {
       ring.scale.set(zone.radius, zone.radius, 1);
       group.position.set(zone.center.x, 0, zone.center.z);
       const danger = zone.state === 'shrinking';
-      mat.color.setHex(danger ? 0xff4d6d : 0x7a5cff);
-      ringMat.color.setHex(danger ? 0xff90a5 : 0xbda6ff);
+      mat.color.setHex(danger ? 0xff4d6d : 0x35d6d0);
+      ringMat.color.setHex(danger ? 0xff90a5 : 0x9ff7ee);
     },
     dispose() { geo.dispose(); mat.dispose(); ringGeo.dispose(); ringMat.dispose(); },
   };

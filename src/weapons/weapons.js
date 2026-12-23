@@ -1,4 +1,4 @@
-// Original fictional weapons for SAEED ROYALE. Pure logic — no rendering.
+// Original fictional weapons for OCTAFALL. Pure logic — no rendering.
 
 export const WEAPONS = {
   OCTA_AR: {

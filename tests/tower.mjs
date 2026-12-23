@@ -13,7 +13,7 @@ try{
  const pass=s=>console.log('PASS',s);
  p.setDefaultTimeout(65000);
  await configureGraphics(p);
-  await p.goto(pathToFileURL(resolve('dist-single/saeed-royale.html')).href);
+  await p.goto(pathToFileURL(resolve('dist-single/octafall.html')).href);
  await p.waitForTimeout(900);await shot('boot');
  await tap('trailer33');await p.waitForSelector('#filmTitles');
  await p.waitForFunction(()=>document.querySelector('#filmTitles').dataset.id==='1');await shot('teaser');

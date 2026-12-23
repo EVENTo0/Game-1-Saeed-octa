@@ -7,9 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="description" content="SAEED ROYALE — سعيد رويال. EVENTO Project Development." />
-<title>SAEED ROYALE — سعيد رويال</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐙</text></svg>" />
+<meta name="description" content="OCTAFALL — هبوط أوكتا. EVENTO Project Development." />
+<title>OCTAFALL — هبوط أوكتا</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌠</text></svg>" />
 <link rel="stylesheet" href="/src/ui/style.css" />
 </head>
 <body>
@@ -41,6 +41,9 @@
     </div>
   </div>
 
+  <div id="clash-board" class="hidden"></div>
+  <div id="respawn" class="hidden"><small data-i18n="clashBack">العودة خلال</small><b id="respawn-n">3</b></div>
+  <div id="power-key" class="hidden"><b>V</b><span></span></div>
   <div id="toast-stack" aria-live="polite"></div>
   <div id="zone-warning" class="hidden">المنطقة تضيق</div>
   <div id="damage-vignette"></div>
@@ -114,6 +117,7 @@
       <button class="tbtn b-crouch" data-action="crouch" aria-label="crouch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l6 6 6-6"/><path d="M5 18h14"/></svg></button>
       <button class="tbtn b-reload ctx-off" data-action="reload" aria-label="reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
       <button class="tbtn b-grenade ctx-off grenade-btn" data-action="grenade" id="btn-grenade" aria-label="grenade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="11" cy="14.5" rx="6" ry="7"/><path d="M9 7.5h4V5H9z"/><path d="M13 5.5l4-2"/><path d="M5.5 13h11M5.5 16h11"/></svg><em id="grenade-count">0</em></button>
+      <button class="tbtn b-power" data-action="power" id="btn-power" aria-label="OCTA power"><span class="pw-ic" data-p="pulse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M7.4 16.6a6.5 6.5 0 0 1 0-9.2M16.6 7.4a6.5 6.5 0 0 1 0 9.2M4.6 19.4a10.5 10.5 0 0 1 0-14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg></span><span class="pw-ic" data-p="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 19.5 6v5.6c0 4.6-3 8-7.5 9.6-4.5-1.6-7.5-5-7.5-9.6V6z"/><path d="M12 7.5v8.5M8 11.5h8"/></svg></span><span class="pw-ic" data-p="leap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19c1-7 5-12 13-13"/><path d="M12 4.5l5.5 1.2-1.8 5.3"/><path d="M4 12.5c1.5-3 3-4.8 5-6M11 20c.5-3.5 2-6 4.5-8"/></svg></span><em id="power-stars"></em></button>
     </div>
     <button class="tbtn b-firel" data-action="firel" id="btn-firel" aria-label="fire (left)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
   </div>
@@ -128,13 +132,13 @@
   <div class="splash-art">
   <div class="eyebrow" dir="ltr">E V E N T O &nbsp; / &nbsp; S 0 1</div>
   <svg class="crest"  viewBox="0 0 124 106" aria-hidden="true">
-<path d="M14 38 35 9 86 5 111 33 105 70 63 99 19 74Z" fill="#241446" stroke="#ffc45c" stroke-width="4"/>
-<path d="M39 57C22 20 87 3 91 41L90 58Q102 71 108 57Q112 83 85 73Q78 90 63 76Q50 92 38 72Q17 83 16 59Q28 70 39 57Z" fill="#9866ff"/>
-<path d="M39 37Q61 30 89 38L85 54Q63 64 41 53Z" fill="#20193b"/><path d="M47 41L58 46M80 41L69 46" stroke-width="6" stroke="#93fff8" stroke-linecap="round"/>
-<path d="M42 18 38 4 54 11 62 0 71 11 88 3 83 19Z" fill="#ffcd56"/></svg>
-  <h1 class="brand">سعيد رويال</h1>
-  <h2 class="brand-en">SAEED ROYALE</h2>
-  <div class="theme33" data-i18n="tower">نداء البرج</div>
+<path d="M62 2 76 34 111 24 92 54 119 78 84 78 77 104 58 80 26 96 36 64 5 50 40 42Z" fill="#101a4a" stroke="#ffcf7a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M40 60C28 30 90 22 88 50L87 62Q97 72 101 63Q102 80 84 74Q77 87 65 76Q53 89 43 74Q28 80 28 64Q35 70 40 60Z" fill="#8f6bff"/>
+<circle cx="53" cy="50" r="7" fill="#fff"/><circle cx="74" cy="49" r="7" fill="#fff"/><circle cx="54" cy="51" r="3.2" fill="#0b1038"/><circle cx="73" cy="50" r="3.2" fill="#0b1038"/>
+<path d="M58 62Q64 67 70 61" fill="none" stroke="#0b1038" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <h1 class="brand">هبوط أوكتا</h1>
+  <h2 class="brand-en">OCTAFALL</h2>
+  <div class="theme33" data-i18n="tagline">حين تسقط النجوم</div>
   <p class="hint"  id="splash-hint" data-i18n="tapToStart">اضغط للبدء</p>
   <button id="trailer33" data-i18n="teaser"></button>
   </div>
@@ -148,7 +152,7 @@
 <div id="menu" class="screen lobby hidden">
   <div class="lobby-panel">
     <div class="lobby-brand">
-      <h1 class="brand" data-i18n="title">سعيد رويال</h1>
+      <h1 class="brand" data-i18n="title">هبوط أوكتا</h1>
       <p class="studio" data-i18n="studio">إيفينتو لتطوير المشاريع</p>
     </div>
     <div class="level-card">
@@ -158,12 +162,18 @@
         <div class="level-meta"><span id="lv-xp">0 / 300 XP</span><span id="lv-record"></span></div>
       </div>
     </div>
+    <div class="mode-pick" id="mode-pick" role="group">
+      <button type="button" data-mode="fall" data-i18n="modeFall">السقوط</button>
+      <button type="button" data-mode="clash" data-i18n="modeClash">المواجهة</button>
+    </div>
     <button class="menu-btn primary play" id="btn-play">
       <span data-i18n="play">ابدأ</span>
-      <small data-i18n="modeSolo">فردي · 10 لاعبين · جزيرة سعيد</small>
+      <small id="mode-sub"></small>
     </button>
-    <button class="menu-btn rally-btn" id="btn-rally"><i aria-hidden="true"></i><span data-i18n="rally">رالي الظفرة</span><small data-i18n="timeTrial">سباق الظل</small></button>
-    <button class="menu-btn" id="btn-season"><span data-i18n="missions">مهمات الموسم</span><b id="seal-count" dir="ltr"></b></button>
+    <div class="lobby-pair">
+      <button class="menu-btn rally-btn" id="btn-rally"><i aria-hidden="true"></i><span data-i18n="rally">رالي الظفرة</span></button>
+      <button class="menu-btn" id="btn-season"><span data-i18n="missions">مهمات الموسم</span><b id="seal-count" dir="ltr"></b></button>
+    </div>
     <div class="lobby-row">
       <button class="menu-btn" id="btn-settings" data-i18n="settings">الإعدادات</button>
       <button class="menu-btn" id="btn-story" data-i18n="story">القصة</button>
@@ -178,8 +188,20 @@
 
   <button id="lobby-film" data-i18n="teaser"></button>
   <button id="spin" aria-label="OCTA">⟳</button>
+  <div class="power-pick" id="power-pick">
+    <div class="pp-row">
+      <button type="button" data-power="pulse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M7.4 16.6a6.5 6.5 0 0 1 0-9.2M16.6 7.4a6.5 6.5 0 0 1 0 9.2M4.6 19.4a10.5 10.5 0 0 1 0-14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg></button>
+      <button type="button" data-power="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 19.5 6v5.6c0 4.6-3 8-7.5 9.6-4.5-1.6-7.5-5-7.5-9.6V6z"/><path d="M12 7.5v8.5M8 11.5h8"/></svg></button>
+      <button type="button" data-power="leap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19c1-7 5-12 13-13"/><path d="M12 4.5l5.5 1.2-1.8 5.3"/><path d="M4 12.5c1.5-3 3-4.8 5-6M11 20c.5-3.5 2-6 4.5-8"/></svg></button>
+    </div>
+    <p id="power-note"></p>
+  </div>
   <div class="lobby-side">
-    <section class="side-card">
+    <section class="side-card" id="clash-card" hidden>
+      <h3 data-i18n="clashTitle">المواجهة</h3>
+      <p data-i18n="clashRules"></p>
+    </section>
+    <section class="side-card" id="drop-card">
       <h3 data-i18n="dropZone">موقع الهبوط</h3>
       <canvas id="drop-map" width="240" height="240" aria-label="drop zone map"></canvas>
       <p class="drop-note" id="drop-note" role="status" data-i18n="dropHint">اضغط على الخريطة لاختيار موقع الهبوط</p>

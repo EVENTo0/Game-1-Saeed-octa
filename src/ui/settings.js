@@ -11,6 +11,7 @@ export const SCHEMA = {
   brightness: { def: 1, min: 0.7, max: 1.4, step: 0.05 },
   showFps: { def: false },
   camera: { def: 'tpp', options: ['tpp', 'fpp'] },    // third / first person
+  sky: { def: 'auto', options: ['auto', 'dusk', 'night', 'day'] },
   // controls
   sensitivity: { def: 1, min: 0.3, max: 2.5, step: 0.05 },
   adsSensitivity: { def: 1, min: 0.3, max: 2, step: 0.05 },
@@ -27,6 +28,10 @@ export const SCHEMA = {
   layout: { def: {} },                                 // action -> { dx, dy, s }
   // audio
   volume: { def: 0.5, min: 0, max: 1, step: 0.05 },
+  music: { def: 0.5, min: 0, max: 1, step: 0.05 },
+  // match
+  mode: { def: 'fall', options: ['fall', 'clash'] },
+  power: { def: 'pulse', options: ['pulse', 'shield', 'leap'] },
 };
 
 /** Layout entries are bounded so a stray drag cannot push a button off screen for good. */
@@ -61,7 +66,7 @@ export function defaults() {
 }
 
 export class Settings {
-  constructor(storage = null, key = 'saeed_prefs') {
+  constructor(storage = null, key = 'octafall_prefs') {
     this.storage = storage;
     this.key = key;
     this.data = defaults();

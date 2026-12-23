@@ -8,24 +8,32 @@ function panorama(){
  const c=canvas.getContext('2d');
  const fill=(color)=>{c.fillStyle=color;c.fill()};
  const gradient=(colors)=>{const g=c.createLinearGradient(0,0,0,1080);for(const [p,col] of colors)g.addColorStop(p,col);return g};
- c.fillStyle=gradient([[0,'#1d134f'],[.25,'#844694'],[.46,'#ff7955'],[.6,'#ffbd63'],[1,'#77244d']]);
+ c.fillStyle=gradient([[0,'#060a2c'],[.24,'#20307f'],[.44,'#7a4fa8'],[.58,'#f0877f'],[1,'#1a1a52']]);
  c.fillRect(0,0,1920,1080);
  let seed=16;
  const rand=()=>((seed=Math.imul(seed,16807)>>>0)/4294967296);
  const disc=(x,y,r,col)=>{c.beginPath();c.arc(x,y,r,0,Math.PI*2);fill(col)};
  for(let i=0;i<270;i++)disc(1920*rand(),360*rand(),rand()*1.75,'#ffeaca9c');
- const sun=c.createRadialGradient(530,485,128,530,485,620);
- sun.addColorStop(0,'#ffe978ed');sun.addColorStop(1,'#ff5c3500');
- c.fillStyle=sun;c.fillRect(0,0,1370,1080);
- disc(530,486,205,'#fff3af');
+ // the star the game is named for, and its smaller siblings
+ const glow=c.createRadialGradient(560,470,10,560,470,560);
+ glow.addColorStop(0,'#ffe9b8ee');glow.addColorStop(.18,'#ffb07a99');glow.addColorStop(1,'#ff7a6a00');
+ c.fillStyle=glow;c.fillRect(0,0,1300,1080);
+ const meteor=(x,y,len,w,alpha)=>{
+  c.save();c.translate(x,y);c.rotate(-.62);
+  const g=c.createLinearGradient(0,0,len,0);g.addColorStop(0,`rgba(255,246,214,${alpha})`);g.addColorStop(.3,`rgba(255,190,120,${alpha*.55})`);g.addColorStop(1,'rgba(120,140,255,0)');
+  c.beginPath();c.moveTo(0,-w);c.quadraticCurveTo(len*.4,-w*.7,len,0);c.quadraticCurveTo(len*.4,w*.7,0,w);c.arc(0,0,w,Math.PI/2,Math.PI*1.5);fill(g);
+  c.restore();disc(x,y,w*1.05,`rgba(255,252,236,${alpha})`);
+ };
+ meteor(560,470,980,46,1);
+ for(const [x,y,l,w] of [[210,170,230,6],[930,300,260,7],[1420,150,300,8],[1660,330,190,5],[1230,90,170,4]])meteor(x,y,l,w,.85);
  for(let i=0;i<18;i++){
   const x=rand()*1800,y=200+rand()*310;
-  c.beginPath();c.moveTo(x,y);c.lineTo(x+rand()*355,y-10);c.lineTo(x+72,y+4);fill('#ffd68b53');
+  c.beginPath();c.moveTo(x,y);c.lineTo(x+rand()*355,y-10);c.lineTo(x+72,y+4);fill('#c9b4ff30');
  }
  for(let i=0;i<3;i++){
   c.beginPath();c.moveTo(0,1080);
   for(let x=-50;x<2070;x+=40)c.lineTo(x,565+i*66+56*Math.sin(x*.012+i)+61*rand());
-  c.lineTo(2020,1080);fill(['#d56152','#ad425b','#6f3161'][i]);
+  c.lineTo(2020,1080);fill(['#7d4f94','#4d3a86','#2c2c70'][i]);
  }
  const tower=(x,y,w,h,col)=>{
   c.fillStyle=col;c.fillRect(x-w/2,y-h,w,h);
@@ -34,9 +42,9 @@ function panorama(){
   c.fillStyle='#ffb766';
   for(let j=-1;j<=1;j++)c.fillRect(x+w*.28*j,y-h*.82,w*.052,w*.15);
  };
- c.fillStyle='#48234e';c.fillRect(722,631,540,202);
+ c.fillStyle='#2a2766';c.fillRect(722,631,540,202);
  for(let i=0;i<19;i++)c.fillRect(722+i*29,616,17,25);
- tower(782,786,82,238,'#552852');tower(1075,807,96,321,'#492254');tower(1225,813,69,242,'#481f54');
+ tower(782,786,82,238,'#2f2b6c');tower(1075,807,96,321,'#292a66');tower(1225,813,69,242,'#262560');
  c.beginPath();c.moveTo(1075,486);c.lineTo(1075,348);c.lineTo(1079,348);c.lineTo(1079,486);fill('#432047');
  c.beginPath();c.moveTo(1077,347);c.bezierCurveTo(1150,320,1157,382,1228,345);c.quadraticCurveTo(1192,412,1077,392);fill('#f33b65');
  function palm(x,y,k){
@@ -52,7 +60,7 @@ function panorama(){
   c.restore();
  }
  palm(126,837,1.27);palm(273,834,.72);palm(1370,776,.78);palm(1450,795,1.18);
- for(const [y,a,b,col] of [[758,-141,202,'#432046'],[820,68,-175,'#2c153c'],[912,-90,-53,'#190f2f']]){
+ for(const [y,a,b,col] of [[758,-141,202,'#252463'],[820,68,-175,'#161a4a'],[912,-90,-53,'#0b1033']]){
   c.beginPath();c.moveTo(-10,1100);c.lineTo(-10,y);c.bezierCurveTo(725,y+a,1180,y+b,1950,y-12);c.lineTo(1950,1100);fill(col);
  }
  for(let j=0;j<3;j++){
@@ -67,7 +75,7 @@ export class Showcase{
   this.cam=new T.PerspectiveCamera(31,1,.1,80);
   this.octa=buildOcta();this.scene.add(this.octa.root);
   this.scene.add(new T.HemisphereLight(0xfff1fa,0x9884ef,1.85));
-  for(const [x,y,z,col,intensity] of [[3,5,4,0xffd39b,3.1],[-3,1,-2,0xff6935,5],[-2,1,2,0x8cb3ff,1.7]]){
+  for(const [x,y,z,col,intensity] of [[3,5,4,0xffd9b0,2.9],[-3,1,-2,0xff8a5a,4.2],[-2,1,2,0x7fa8ff,2.3]]){
    const l=new T.DirectionalLight(col,intensity);l.position.set(x,y,z);this.scene.add(l);
   }
   const dots=[];
@@ -78,7 +86,7 @@ export class Showcase{
   const platform=new T.Mesh(new T.CylinderGeometry(.94,.99,.11,64),new T.MeshStandardMaterial({color:0x171233,metalness:.32}));
   platform.position.y=-.06;this.scene.add(platform);this.base=platform;
   for(const r of [.65,.86]){
-   const border=new T.Mesh(new T.TorusGeometry(r,.009,6,70),new T.MeshBasicMaterial({color:r<.7?0xa378ff:0xffb751}));
+   const border=new T.Mesh(new T.TorusGeometry(r,.009,6,70),new T.MeshBasicMaterial({color:r<.7?0x3ff0dc:0xffc36b}));
    border.rotation.x=-Math.PI/2;border.position.y=.065;platform.add(border);
   }
   this.time=0;this.spin=0;

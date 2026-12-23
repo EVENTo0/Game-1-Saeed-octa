@@ -74,7 +74,7 @@ const DEFAULT_PROFILE = {
  * window still plays.
  */
 export class Profile {
-  constructor(storage = null, key = 'saeed_profile_v2') {
+  constructor(storage = null, key = 'octafall_profile_v1') {
     this.storage = storage;
     this.key = key;
     this.data = { ...DEFAULT_PROFILE };
@@ -110,7 +110,7 @@ export class Profile {
     this.data.matches += 1;
     this.data.kills += stats.kills;
     if (stats.won) this.data.wins += 1;
-    if (stats.placement > 0 && (this.data.bestPlacement === 0 || stats.placement < this.data.bestPlacement)) {
+    if (stats.mode !== 'clash' && stats.placement > 0 && (this.data.bestPlacement === 0 || stats.placement < this.data.bestPlacement)) {
       this.data.bestPlacement = stats.placement;
     }
     const after = levelFromXp(this.data.xp);

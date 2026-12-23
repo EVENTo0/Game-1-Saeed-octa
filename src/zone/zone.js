@@ -72,7 +72,7 @@ export class SafeZone {
     return this.isOutside(x, z) ? this.dps * dt : 0;
   }
   /** Point pushed back inside the ring — AI uses this to run for safety. */
-  safePoint(x, z, margin = 0.7) {
+  safePoint(x, z, margin = this.cfg.margin ?? 0.7) {
     const dx = x - this.center.x, dz = z - this.center.z;
     const d = Math.hypot(dx, dz);
     if (d <= this.radius * margin) return null;

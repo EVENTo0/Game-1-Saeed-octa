@@ -14,6 +14,8 @@ export const CHALLENGES = [
   { id: 'drive', stat: 'driven', goal: 800, xp: 110 },
   { id: 'airdrop', stat: 'airdrops', goal: 1, xp: 140 },
   { id: 'win', stat: 'wins', goal: 1, xp: 300 },
+  { id: 'stars', stat: 'stars', goal: 3, xp: 170 },
+  { id: 'powers', stat: 'powers', goal: 5, xp: 120 },
 ];
 
 /** Days since the epoch in local time, the key the daily set rolls on. */
@@ -50,6 +52,8 @@ export function matchStats(sum) {
     driven: Math.round(sum.driven ?? 0),
     airdrops: sum.airdrops ?? 0,
     wins: sum.won ? 1 : 0,
+    stars: sum.stars ?? 0,
+    powers: sum.powers ?? 0,
   };
 }
 

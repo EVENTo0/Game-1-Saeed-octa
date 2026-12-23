@@ -27,6 +27,12 @@ const FRAG = /* glsl */`
   uniform vec3 uGround;
   uniform float uHaze;
   uniform float uIntensity;
+  uniform float uStars;
+  uniform float uAurora;
+  uniform float uTime;
+  uniform vec3 uGlow;
+
+  float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 
   void main() {
     vec3 dir = normalize(vWorld-cameraPosition);
@@ -43,12 +49,30 @@ const FRAG = /* glsl */`
     // Warm scatter piled up around the sun. Kept tight and pale — a broad warm
     // term over blue reads as magenta, which is the classic "wrong sunset" look.
     float sunDot = max(dot(dir, normalize(uSun)), 0.0);
-    sky += vec3(1.0, 0.86, 0.66) * pow(sunDot, 22.0) * 0.30 * uHaze;
-    sky += vec3(1.0, 0.92, 0.78) * pow(sunDot, 180.0) * 1.4;
+    sky += uGlow * pow(sunDot, 22.0) * 0.30 * uHaze;
+    sky += uGlow * pow(sunDot, 180.0) * 1.4;
 
     // the sun itself
     float disc = smoothstep(0.9993, 0.9997, sunDot);
-    sky = mix(sky, vec3(1.9, 1.75, 1.5), disc);
+    sky = mix(sky, uGlow * 1.9, disc);
+
+    // stars: one per cell of a grid on the dome, twinkling, thinning to the horizon
+    if (uStars > 0.0 && h > 0.02) {
+      vec3 cell = floor(dir * 90.0);
+      float r = hash(cell);
+      vec3 c = (cell + 0.5) / 90.0;
+      float d = length(dir - normalize(c)) * 90.0;
+      float s = step(0.972, r) * (1.0 - smoothstep(0.0, 0.42, d));
+      sky += vec3(0.9, 0.95, 1.0) * s * uStars * smoothstep(0.02, 0.35, h) * (0.65 + 0.35 * sin(uTime * 2.0 + r * 900.0)) * 1.6;
+    }
+    // aurora: two soft curtains, teal into violet
+    if (uAurora > 0.0) {
+      float a = atan(dir.z, dir.x);
+      float w = 0.30 + 0.07 * sin(a * 3.0 + uTime * 0.05) + 0.03 * sin(a * 9.0 - uTime * 0.11);
+      float band = smoothstep(w - 0.02, w + 0.03, h) * (1.0 - smoothstep(w, w + 0.34, h));
+      float ray = 0.6 + 0.4 * sin(a * 46.0 + sin(a * 11.0 + uTime * 0.2) * 3.0);
+      sky += mix(vec3(0.10, 0.85, 0.70), vec3(0.45, 0.20, 0.95), clamp((h - w) * 3.2, 0.0, 1.0)) * band * ray * 0.34 * uAurora * (0.55 + 0.45 * sin(a + 1.2));
+    }
 
     // dusty ground bounce below the horizon so the env map is not black
     float below = 1.0-smoothstep(-0.18, 0.02, h);
@@ -71,6 +95,8 @@ export function createSky({ sunDirection = new THREE.Vector3(0.45, 0.62, 0.3) } 
     uGround: { value: new THREE.Color(0xb5936a) },
     uHaze: { value: 1.0 },
     uIntensity: { value: 1.45 },
+    uStars: { value: 0 }, uAurora: { value: 0 }, uTime: { value: 0 },
+    uGlow: { value: new THREE.Color(0xffeccb) },
   };
   const geometry = new THREE.SphereGeometry(1, 32, 16);
   const material = new THREE.ShaderMaterial({
@@ -87,6 +113,15 @@ export function createSky({ sunDirection = new THREE.Vector3(0.45, 0.62, 0.3) } 
   return {
     mesh,
     uniforms,
+    /** Switch time of day (see atmosphere.js). */
+    apply(a) {
+      uniforms.uSun.value.set(...a.sun).normalize();
+      uniforms.uZenith.value.set(a.zenith); uniforms.uMid.value.set(a.mid);
+      uniforms.uHorizon.value.set(a.horizon); uniforms.uGround.value.set(a.ground);
+      uniforms.uGlow.value.set(a.sunColor);
+      uniforms.uHaze.value = a.haze; uniforms.uIntensity.value = a.sky;
+      uniforms.uStars.value = a.stars; uniforms.uAurora.value = a.aurora;
+    },
     /** Colour the fog so distant geometry dissolves into the actual horizon. */
     horizonColor() {
       return new THREE.Color().copy(uniforms.uHorizon.value);

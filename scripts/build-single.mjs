@@ -1,6 +1,6 @@
 /**
  * Inline the single-mode Vite build into one self-contained HTML file
- * (dist-single/saeed-royale.html) for hosts that take a single page, such as a
+ * (dist-single/octafall.html) for hosts that take a single page, such as a
  * private test link. The regular `npm run build` output is unaffected.
  */
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
@@ -22,5 +22,5 @@ html = html.replace(/<script type="module">[\s\S]*?<\/script>/g, (m) => { script
 html = html.replace('</body>', () => `${scripts.join('\n')}\n</body>`);  // function form: the bundle contains $& patterns
 
 if (/\.\/assets\//.test(html)) throw new Error(`unresolved asset reference; assets: ${assets.join(', ')}`);
-writeFileSync(join(dir, 'saeed-royale.html'), html);
-console.log(`dist-single/saeed-royale.html ${(html.length / 1024).toFixed(0)} KB`);
+writeFileSync(join(dir, 'octafall.html'), html);
+console.log(`dist-single/octafall.html ${(html.length / 1024).toFixed(0)} KB`);

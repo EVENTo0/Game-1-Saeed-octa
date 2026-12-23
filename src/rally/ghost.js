@@ -51,7 +51,7 @@ export function validRun(run, c, total) {
 
 export function loadGhost(storage, course, best) {
   try {
-    const raw = storage?.getItem('sr.rally.v1.' + course.id);
+    const raw = storage?.getItem('octafall.rally.v1.' + course.id);
     if (!raw || raw.length > 65536) return null;
     const record = JSON.parse(raw);
     if (record.version === 1 && record.time === best && validRun(record.ghost, course, best))

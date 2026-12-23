@@ -17,7 +17,7 @@ try{
  page.setDefaultTimeout(60000);
  const tap=id=>page.locator('#'+id).tap();
  await configureGraphics(page);
-  await page.goto(pathToFileURL(resolve('dist-single/saeed-royale.html')).href);
+  await page.goto(pathToFileURL(resolve('dist-single/octafall.html')).href);
  await tap('splash');await tap('story-skip');await tap('btn-rally');await tap('rr-other');
  assert.equal(await page.textContent('#rr-title'),'غروب المرفأ');
  await tap('rr-start');

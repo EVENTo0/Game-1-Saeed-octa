@@ -1,7 +1,7 @@
 /**
  * Headless balance harness.
  *
- * Plays complete SAEED ROYALE matches with no browser and no three.js, by
+ * Plays complete OCTAFALL matches with no browser and no three.js, by
  * driving the SAME pure modules the shipped game drives: Player, Bot, SafeZone,
  * LootManager, traceShot, botShotDamage. The only thing written here is the
  * *player's decisions* — i.e. a scripted stand-in for a human thumb.

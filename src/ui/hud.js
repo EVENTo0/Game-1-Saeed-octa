@@ -150,6 +150,51 @@ export class HUD {
     if (this.el.banner) this.el.banner.className = 'hidden';
     this.hint('');
   }
+  /** OCTA's button: a ring that fills with charge, glowing when ready. */
+  _power(game, onFoot) {
+    const pw = game.octaRun?.power, b = this._btns?.power;
+    if (!pw || !b) return;
+    b.dataset.power = pw.id;
+    b.style.setProperty('--p', (pw.active > 0 ? pw.active / pw.value('duration') : pw.ratio).toFixed(3));
+    b.classList.toggle('ready', pw.ready);
+    b.classList.toggle('live', pw.active > 0);
+    const stars = '★'.repeat(pw.stars);
+    const em = document.getElementById('power-stars');
+    if (em.textContent !== stars) em.textContent = stars;
+    // keyboard players get the same meter without the touch layer
+    const key = document.getElementById('power-key');
+    key.classList.toggle('hidden', !onFoot || this.el.hud.classList.contains('touch-active'));
+    key.classList.toggle('ready', pw.ready);
+    key.style.setProperty('--p', b.style.getPropertyValue('--p'));
+    key.lastElementChild.textContent = `${this.i18n.t(`pw_${pw.id}`)} ${stars}`;
+  }
+  /** Clash: top three and Saeed's place, plus the respawn countdown. */
+  _clash(game, clash) {
+    const board = document.getElementById('clash-board'), back = document.getElementById('respawn');
+    board.classList.toggle('hidden', !clash);
+    this.el.hud.classList.toggle('clash', !!clash);
+    const wait = clash && !clash.over ? clash.respawnIn() : 0;
+    back.classList.toggle('hidden', !(wait > 0));
+    if (wait > 0) document.getElementById('respawn-n').textContent = String(Math.ceil(wait));
+    const lab = document.querySelector('#enemy-chip .chip-label');
+    const want = this.i18n.t(clash ? 'clashScore' : 'enemies');
+    if (lab.textContent !== want) lab.textContent = want;
+    if (!clash) return;
+    const rank = clash.ranking(), me = rank.findIndex((r) => r.id === 'player');
+    const rows = rank.slice(0, 3).map((r, i) => [i + 1, r]);
+    if (me > 2) rows.push([me + 1, rank[me]]);
+    const key = rows.map(([n, r]) => `${n}${r.id}${r.score}`).join() + this.i18n.lang;
+    if (key === this._boardKey) return;
+    this._boardKey = key;
+    board.replaceChildren(...rows.map(([n, r]) => {
+      const d = document.createElement('div');
+      d.className = r.id === 'player' ? 'me' : '';
+      const name = r.id === 'player' ? this.i18n.t('saeed') : game.botName(game.bots.find((b) => b.id === r.id));
+      for (const [tag, text] of [['i', n], ['span', name], ['b', r.score]]) { const e = document.createElement(tag); e.textContent = String(text); d.append(e); }
+      return d;
+    }));
+  }
+
   showMansour(on, quest = 'find') {
     this.el.mansour.classList.toggle('hidden', !on);
     if (on) {
@@ -216,6 +261,8 @@ export class HUD {
     ctx('heal', onFoot && p.inventory.medkits > 0 && p.health.value < p.health.max);
     ctx('aim', onFoot && !!w);
     ctx('fire', onFoot);
+    ctx('power', onFoot);
+    this._power(game, onFoot);
     ctx('firel', onFoot);
     ctx('jump', onFoot);
     ctx('crouch', onFoot);
@@ -268,8 +315,10 @@ export class HUD {
       this.el.crosshair.style.setProperty('--ch-gap', `${gap.toFixed(1)}px`);
     }
 
-    // enemies
-    this.el.enemies.textContent = String(game.aliveBots);
+    // enemies left, or in a Clash the player's score
+    const clash = game.octaRun?.clash;
+    this.el.enemies.textContent = clash ? `${clash.score}/${clash.cfg.target}` : String(game.aliveBots);
+    this._clash(game, clash);
 
     // plane and skydive
     if (this.el.dropChip) {
@@ -297,6 +346,12 @@ export class HUD {
     this.el.zoneLabel.textContent = outside ? t('zoneOutside') : shrinking ? t('zoneClosing') : t('zoneSafe');
     const left = Math.ceil(z.timeLeft);
     this.el.zoneTimer.textContent = z.isFinal ? '—' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    if (clash) {
+      const s = Math.ceil(clash.time);
+      if (!outside) this.el.zoneLabel.textContent = t('raceTime');
+      this.el.zoneTimer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      this.el.zoneChip.classList.toggle('warn', outside || s <= 20);
+    }
     this.el.zoneWarning.textContent = outside ? t('zoneOutside') : t('zoneClosing');
     this.el.zoneWarning.classList.toggle('hidden', !(shrinking || outside));
 
@@ -370,8 +425,10 @@ export class HUD {
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.moveTo(px, H - 13); ctx.lineTo(px - 5, H - 21); ctx.lineTo(px + 5, H - 21); ctx.fill();
     };
-    marker(game.zone.targetCenter ?? game.zone.center, '#9b7bff');
+    marker(game.zone.targetCenter ?? game.zone.center, '#3ff0dc');
     if (game.airdrop?.active) marker(game.airdrop.pos, '#f2c14e');
+    const star = game.octaRun?.starfall;
+    if (star?.active && !p.inPlane && !p.dropping) marker(star.target, '#fff0b0');
     if (game.dropTarget && (p.inPlane || p.dropping)) marker(game.dropTarget, '#3fd68a');
     const qt = game.questTarget?.();
     if (qt && !p.inPlane && !p.dropping) marker(qt, '#ff9f43');
@@ -401,12 +458,12 @@ export class HUD {
     const z = game.zone;
     ctx.beginPath();
     ctx.arc(wx(z.center.x), wz(z.center.z), z.radius * scale, 0, Math.PI * 2);
-    ctx.strokeStyle = z.state === 'shrinking' ? '#ff4d6d' : '#7a5cff';
+    ctx.strokeStyle = z.state === 'shrinking' ? '#ff4d6d' : '#3ff0dc';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     // loot
-    ctx.fillStyle = '#d4a72c';
+    ctx.fillStyle = '#ffcf7a';
     for (const it of game.loot.items) {
       if (it.taken) continue;
       const dx = wx(it.x), dz = wz(it.z);
@@ -420,7 +477,7 @@ export class HUD {
       ctx.lineTo(wx(game.route.to.x), wz(game.route.to.z)); ctx.stroke(); ctx.setLineDash([]);
     }
     if (game.dropTarget && (game.player.inPlane || game.player.dropping)) {
-      ctx.fillStyle = '#e8bd47';
+      ctx.fillStyle = '#ffcf7a';
       ctx.beginPath(); ctx.arc(wx(game.dropTarget.x), wz(game.dropTarget.z), 3.5, 0, Math.PI * 2); ctx.fill();
     }
 
@@ -455,7 +512,7 @@ export class HUD {
     // bots (only those the player can currently see — no wallhack)
     ctx.fillStyle = '#ff4d6d';
     for (const b of game.bots) {
-      if (!b.alive || !b.visibleToPlayer) continue;
+      if (!b.alive || !(b.visibleToPlayer || game.octaRun?.revealed.has(b.id))) continue;
       const dx = wx(b.pos.x), dz = wz(b.pos.z);
       if (Math.hypot(dx, dz) > c) continue;
       ctx.beginPath(); ctx.arc(dx, dz, 3, 0, Math.PI * 2); ctx.fill();

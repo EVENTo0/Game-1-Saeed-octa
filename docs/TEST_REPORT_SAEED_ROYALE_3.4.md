@@ -29,4 +29,4 @@ Run `npm ci` with Node 24, then `npx playwright install chromium` and `npm run v
 
 Test 15 minutes each on Honor X9d and iPhone. Verify multi-touch steering while boosting, the pause/resume path after switching apps, the map limits, audio return and a saved ghost after relaunch. Capture separate performance reports for rally and battle from Settings. Verify downloaded JSON and permissions in the actual mobile browser. Test native wrappers separately before signing.
 
-The historical production report is preserved at [TEST_REPORT_LEGACY.md](docs/TEST_REPORT_LEGACY.md).
+The historical production report is preserved at [TEST_REPORT_LEGACY.md](TEST_REPORT_LEGACY.md).

@@ -96,19 +96,19 @@ async function main() {
     document.getElementById('drop-note').textContent.length > 0));
   // The rest of this suite was written around the classic spawn, away from the
   // bots; land there so later checks are not decided by an early firefight.
-  await page.evaluate(() => globalThis.SAEED.setDrop({ ...globalThis.SAEED.game.map.spawns.player }));
+  await page.evaluate(() => globalThis.OCTAFALL.setDrop({ ...globalThis.OCTAFALL.game.map.spawns.player }));
 
   // ---------- Arabic / RTL ----------
   const dir = await page.getAttribute('html', 'dir');
   const title = await page.textContent('#menu .brand');
-  ok('Arabic is the default UI language (RTL)', dir === 'rtl' && title.includes('سعيد'), `dir=${dir} title=${title}`);
+  ok('Arabic is the default UI language (RTL)', dir === 'rtl' && title.includes('أوكتا'), `dir=${dir} title=${title}`);
   await page.screenshot({ path: `${SHOTS}02-menu-ar.png` });
 
   await page.locator('#lang-en').tap();
   await sleep(200);
   const dirEn = await page.getAttribute('html', 'dir');
   const titleEn = await page.textContent('#menu .brand');
-  ok('English toggle switches to LTR', dirEn === 'ltr' && titleEn.includes('SAEED'), `dir=${dirEn} title=${titleEn}`);
+  ok('English toggle switches to LTR', dirEn === 'ltr' && titleEn.includes('OCTAFALL'), `dir=${dirEn} title=${titleEn}`);
   await page.screenshot({ path: `${SHOTS}03-menu-en.png` });
   await page.locator('#lang-ar').tap();
   await sleep(200);
@@ -119,46 +119,46 @@ async function main() {
   await sleep(900);
   ok('HUD is visible in-game', await page.isVisible('#hud'));
   ok('map + player spawned', await page.evaluate(() => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     return g.state === 'playing' && g.player.alive && g.colliders.length > 50;
   }));
-  ok('nine named opponents are alive (ten players)', await page.evaluate(() => globalThis.SAEED.game.aliveBots) === 9);
+  ok('nine named opponents are alive (ten players)', await page.evaluate(() => globalThis.OCTAFALL.game.aliveBots) === 9);
 
   // ---------- v2.2: plane, jump, skydive ----------
-  ok('the match opens on the plane', await page.evaluate(() => globalThis.SAEED.game.player.inPlane));
+  ok('the match opens on the plane', await page.evaluate(() => globalThis.OCTAFALL.game.player.inPlane));
   ok('the HUD shows the plane status and a JUMP button', await page.isVisible('#drop-chip') && await page.isVisible('#btn-eject'));
   // the route was planned through the marked spot, so the auto-jump happens over it
-  const jumped = await page.waitForFunction(() => globalThis.SAEED.game.player.dropping, null, { timeout: 120000 })
+  const jumped = await page.waitForFunction(() => globalThis.OCTAFALL.game.player.dropping, null, { timeout: 120000 })
     .then(() => true).catch(() => false);
   ok('Saeed jumps over the marked landing spot', jumped);
   // dt is clamped, so under software rendering the fall takes longer in wall time
   const landed = await page.waitForFunction(() => {
-    const p = globalThis.SAEED.game.player;
+    const p = globalThis.OCTAFALL.game.player;
     return !p.dropping && !p.inPlane && p.grounded;
   }, null, { timeout: 180000 }).then(() => true).catch(() => false);
   ok('Saeed opens the canopy and lands', landed);
   const where = await page.evaluate(() => {
-    const g = globalThis.SAEED.game; const p = g.player.pos; const s = g.map.spawns.player;
+    const g = globalThis.OCTAFALL.game; const p = g.player.pos; const s = g.map.spawns.player;
     return { off: Math.hypot(p.x - s.x, p.z - s.z), near: g.bots.filter((b) => Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 60).length };
   });
   ok('the glide lands on the marked spot', where.off < 6, `${where.off.toFixed(1)} m off`);
   ok('at most one bot lands near Saeed', where.near <= 1, `${where.near} within 60 m`);
-  ok('bots held fire during the drop', await page.evaluate(() => globalThis.SAEED.game.player.health.value) === 100);
+  ok('bots held fire during the drop', await page.evaluate(() => globalThis.OCTAFALL.game.player.health.value) === 100);
   // UI checks below take real time under software rendering; park the bots at
   // the map edge so a wandering bot cannot end the round mid-suite. The AI
   // check later brings one back on purpose.
   await page.evaluate(() => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.bots.forEach((b, i) => { b.pos.x = -100 + i * 4; b.pos.z = -100; b.lastKnown = null; });
     g.freezeBots = true;
   });
-  ok('loot is placed around the map', await page.evaluate(() => globalThis.SAEED.game.loot.remaining) >= 15);
+  ok('loot is placed around the map', await page.evaluate(() => globalThis.OCTAFALL.game.loot.remaining) >= 15);
   await page.screenshot({ path: `${SHOTS}04-ingame.png` });
 
   // the canvas is actually drawing something (not a blank frame)
   const painted = await page.evaluate(() => {
     const c = document.getElementById('game-canvas');
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.render();
     const gl = g.renderer.getContext();
     const px = new Uint8Array(4);
@@ -188,7 +188,7 @@ async function main() {
     JSON.stringify(layout));
   ok('action buttons stay on the RIGHT in Arabic', layout.fire > layout.width * 0.5, `fire x=${layout.fire}`);
 
-  const before = await page.evaluate(() => ({ ...globalThis.SAEED.game.player.pos }));
+  const before = await page.evaluate(() => ({ ...globalThis.OCTAFALL.game.player.pos }));
   // drag the virtual joystick up-screen = move forward
   const box = await page.locator('#joystick-zone').boundingBox();
   const jx = box.x + box.width * 0.4, jy = box.y + box.height * 0.6;
@@ -199,8 +199,8 @@ async function main() {
       { pointerId: 1, clientX: x, clientY: y, bubbles: true })), [jx, jy - i * 9]);
     await sleep(70);
   }
-  await page.waitForFunction(p => { const q = globalThis.SAEED.game.player.pos; return Math.hypot(q.x-p.x,q.z-p.z)>1.5; }, before);
-  const afterJoy = await page.evaluate(() => ({ ...globalThis.SAEED.game.player.pos }));
+  await page.waitForFunction(p => { const q = globalThis.OCTAFALL.game.player.pos; return Math.hypot(q.x-p.x,q.z-p.z)>1.5; }, before);
+  const afterJoy = await page.evaluate(() => ({ ...globalThis.OCTAFALL.game.player.pos }));
   const moved = Math.hypot(afterJoy.x - before.x, afterJoy.z - before.z);
   ok('virtual joystick moves Saeed', moved > 1.5, `moved ${moved.toFixed(2)}m`);
   await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true })));
@@ -228,42 +228,42 @@ async function main() {
     return !el.closest('button');
   }, [lx, ly]);
   ok('the look area is open screen, not a button', hitLook);
-  const yaw0 = await page.evaluate(() => globalThis.SAEED.game.player.yaw);
+  const yaw0 = await page.evaluate(() => globalThis.OCTAFALL.game.player.yaw);
   await finger(Array.from({ length: 9 }, (_, i) => [lx - i * 16, ly]));
-  const yaw1 = await page.evaluate(() => globalThis.SAEED.game.player.yaw);
+  const yaw1 = await page.evaluate(() => globalThis.OCTAFALL.game.player.yaw);
   ok('a real finger drag turns the camera', Math.abs(yaw1 - yaw0) > 0.1, `Δyaw ${(yaw1 - yaw0).toFixed(3)}`);
   ok('dragging left turns the view left (yaw increases)', yaw1 > yaw0);
   await finger(Array.from({ length: 9 }, (_, i) => [lx - 100 + i * 16, ly]));
-  const yaw2 = await page.evaluate(() => globalThis.SAEED.game.player.yaw);
+  const yaw2 = await page.evaluate(() => globalThis.OCTAFALL.game.player.yaw);
   ok('dragging right turns the view right', yaw2 < yaw1, `Δyaw ${(yaw2 - yaw1).toFixed(3)}`);
 
   // the model must face away from the chase camera (regression: it faced the lens)
   const facing = await page.evaluate(() => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const d = g.playerView.root.rotation.y - g.player.yaw;
     return Math.abs(Math.cos(d) + 1);           // 0 when exactly half a turn off
   });
   ok('player model faces away from the camera', facing < 1e-3, `|cos+1| ${facing.toFixed(5)}`);
 
   // dragging the thumb up looks up
-  const pitch0 = await page.evaluate(() => globalThis.SAEED.game.player.pitch);
+  const pitch0 = await page.evaluate(() => globalThis.OCTAFALL.game.player.pitch);
   await finger(Array.from({ length: 6 }, (_, i) => [lx, ly + 90 - i * 14]));
-  const pitch1 = await page.evaluate(() => globalThis.SAEED.game.player.pitch);
+  const pitch1 = await page.evaluate(() => globalThis.OCTAFALL.game.player.pitch);
   ok('dragging the thumb up looks up', pitch1 > pitch0 + 0.05, `Δpitch ${(pitch1 - pitch0).toFixed(3)}`);
 
   // fire-and-look: a drag that starts on the fire button shoots and aims
   // aim at the sky so the test burst cannot hit (and aggro) a bot
-  await page.evaluate(() => { globalThis.SAEED.game.player.pitch = 0.7; });
+  await page.evaluate(() => { globalThis.OCTAFALL.game.player.pitch = 0.7; });
   const fb = await page.locator('[data-action="fire"]').boundingBox();
-  const fy0 = await page.evaluate(() => globalThis.SAEED.game.player.yaw);
-  const fs0 = await page.evaluate(() => globalThis.SAEED.game.stats.shots);
+  const fy0 = await page.evaluate(() => globalThis.OCTAFALL.game.player.yaw);
+  const fs0 = await page.evaluate(() => globalThis.OCTAFALL.game.stats.shots);
   const fx = fb.x + fb.width / 2, fyy = fb.y + fb.height / 2;
   await finger(Array.from({ length: 10 }, (_, i) => [fx - i * 12, fyy]), 12);
-  const fire = await page.evaluate(([y, s]) => ({ dYaw: globalThis.SAEED.game.player.yaw - y,
-    shots: globalThis.SAEED.game.stats.shots - s }), [fy0, fs0]);
+  const fire = await page.evaluate(([y, s]) => ({ dYaw: globalThis.OCTAFALL.game.player.yaw - y,
+    shots: globalThis.OCTAFALL.game.stats.shots - s }), [fy0, fs0]);
   ok('dragging from the fire button shoots and turns', fire.shots > 0 && Math.abs(fire.dYaw) > 0.1, JSON.stringify(fire));
   await page.evaluate(() => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.player.pitch = 0; g.player.health.value = g.player.health.max;
     const w = g.player.inventory.weapon; if (w) { w.mag = w.def.magSize; w.reloadTimer = 0; }
   });
@@ -279,34 +279,34 @@ async function main() {
   };
   await tapBtn('jump');
   ok('JUMP button leaves the ground', await page.evaluate(async () => {
-    const p = globalThis.SAEED.game.player;
+    const p = globalThis.OCTAFALL.game.player;
     return p.pos.y > 0.05 || p.vel.y > 0.5 || !p.grounded;
   }));
-  await page.waitForFunction(() => globalThis.SAEED.game.player.grounded);
+  await page.waitForFunction(() => globalThis.OCTAFALL.game.player.grounded);
   await tapBtn('crouch');
-  ok('CROUCH button lowers Saeed', await page.evaluate(() => globalThis.SAEED.game.player.crouching));
+  ok('CROUCH button lowers Saeed', await page.evaluate(() => globalThis.OCTAFALL.game.player.crouching));
   await tapBtn('crouch');
   await tapBtn('aim');
-  ok('AIM button enters aim mode', await page.evaluate(() => globalThis.SAEED.game.player.aiming));
+  ok('AIM button enters aim mode', await page.evaluate(() => globalThis.OCTAFALL.game.player.aiming));
   await page.screenshot({ path: `${SHOTS}06-aim.png` });
   await tapBtn('aim');
 
-  const magBefore = await page.evaluate(() => globalThis.SAEED.game.player.inventory.weapon.mag);
+  const magBefore = await page.evaluate(() => globalThis.OCTAFALL.game.player.inventory.weapon.mag);
   await tapBtn('fire');
   await sleep(200);
-  const magAfter = await page.evaluate(() => globalThis.SAEED.game.player.inventory.weapon.mag);
+  const magAfter = await page.evaluate(() => globalThis.OCTAFALL.game.player.inventory.weapon.mag);
   ok('FIRE button shoots and spends ammo', magAfter < magBefore, `${magBefore} → ${magAfter}`);
 
   await tapBtn('reload');
   await sleep(200);
   ok('RELOAD button starts a reload', await page.evaluate(() =>
-    globalThis.SAEED.game.player.inventory.weapon.reloading
-    || globalThis.SAEED.game.player.inventory.weapon.mag === 30));
-  await page.waitForFunction(() => !globalThis.SAEED.game.player.inventory.weapon.reloading);
+    globalThis.OCTAFALL.game.player.inventory.weapon.reloading
+    || globalThis.OCTAFALL.game.player.inventory.weapon.mag === 30));
+  await page.waitForFunction(() => !globalThis.OCTAFALL.game.player.inventory.weapon.reloading);
 
   // ---------- aim assist (touch only) ----------
   const assist = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const bot = g.bots.find((b) => b.alive);
     const ARENA = { x: 75, z: -60 };
     bot.pos.x = ARENA.x; bot.pos.z = ARENA.z; bot.pos.y = 0;
@@ -317,7 +317,7 @@ async function main() {
 
     // Compare identical amounts of simulation time. Slow software rendering
     // can advance only two clamped frames in 700 ms of wall time.
-    const input = globalThis.SAEED.input.state;
+    const input = globalThis.OCTAFALL.input.state;
     const wasAiming = input.aim;
     const playerAiming = g.player.aiming;
     const measure = async (enabled) => {
@@ -349,18 +349,18 @@ async function main() {
   ok('aim assist pulls the crosshair onto a target', assist.withAssist < assist.without * 0.5,
     `off-target ${assist.withAssist.toFixed(4)} rad with assist vs ${assist.without.toFixed(4)} without`);
   ok('aim assist can be turned off in settings', await page.evaluate(async () => {
-    const S = globalThis.SAEED;
+    const S = globalThis.OCTAFALL;
     S.settings.set('assist', false);
     await new Promise((r) => setTimeout(r, 100));
     const off = S.game.aimAssistEnabled === false;
     S.settings.set('assist', true);
     await new Promise((r) => setTimeout(r, 100));
-    return off && globalThis.SAEED.game.aimAssistEnabled === true;
+    return off && globalThis.OCTAFALL.game.aimAssistEnabled === true;
   }));
 
   // ---------- directional damage indicator ----------
   const dmgDir = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const host = document.getElementById('damage-dirs');
     host.innerHTML = '';
     g.player.yaw = 0;                                  // facing -Z
@@ -381,17 +381,17 @@ async function main() {
 
   // ---------- crosshair reacts to spread ----------
   const cross = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const el = document.getElementById('crosshair');
     const gap = () => parseFloat(getComputedStyle(el).getPropertyValue('--ch-gap'));
     g.player.aiming = false; g.player.vel.x = 0; g.player.vel.z = 0;
-    globalThis.SAEED.input.state.aim = false;
+    globalThis.OCTAFALL.input.state.aim = false;
     await new Promise((r) => setTimeout(r, 200));
     const hip = gap();
-    globalThis.SAEED.input.state.aim = true;
+    globalThis.OCTAFALL.input.state.aim = true;
     await new Promise((r) => setTimeout(r, 300));
     const ads = gap();
-    globalThis.SAEED.input.state.aim = false;
+    globalThis.OCTAFALL.input.state.aim = false;
     return { hip, ads };
   });
   ok('crosshair tightens when aiming down sights', cross.ads < cross.hip,
@@ -400,7 +400,7 @@ async function main() {
   // ---------- loot pickup on touch ----------
   // Auto pick-up is on by default: walking over supplies bags them.
   const auto = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.player.inventory.medkits = 0;
     const item = g.loot.items.find((i) => !i.taken && i.type === 'medkit');
     g.player.pos.x = item.x; g.player.pos.z = item.z; g.player.pos.y = item.ground ?? 0;
@@ -411,7 +411,7 @@ async function main() {
   ok('auto pick-up bags a med kit just by walking over it', auto.taken && auto.kits === 1, JSON.stringify(auto));
   // With it off (Settings), the tappable pill appears and INTERACT picks it up.
   const pickedUp = await page.evaluate(async () => {
-    const S = globalThis.SAEED, g = S.game;
+    const S = globalThis.OCTAFALL, g = S.game;
     S.settings.set('autoPickup', false);
     const item = g.loot.items.find((i) => !i.taken && i.type === 'medkit');
     g.player.pos.x = item.x; g.player.pos.z = item.z; g.player.pos.y = item.ground ?? 0;
@@ -429,15 +429,15 @@ async function main() {
 
   // ---------- weapon pickup + switch ----------
   const weaponSwap = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const item = g.loot.items.find((i) => !i.taken && i.type === 'weapon' && i.weaponId !== 'OCTA_AR');
     g.player.pos.x = item.x; g.player.pos.z = item.z;
     await new Promise((r) => setTimeout(r, 150));
-    globalThis.SAEED.input.state.interact = true;
+    globalThis.OCTAFALL.input.state.interact = true;
     await new Promise((r) => setTimeout(r, 250));
     const ids = g.player.inventory.slots.map((w) => w.id);
     const first = g.player.inventory.weapon.id;
-    globalThis.SAEED.input.state.swap = true;
+    globalThis.OCTAFALL.input.state.swap = true;
     await new Promise((r) => setTimeout(r, 250));
     return { ids, first, second: g.player.inventory.weapon.id };
   });
@@ -447,11 +447,11 @@ async function main() {
 
   // ---------- healing ----------
   const healed = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.player.health.value = 40;
     const before = g.player.health.value;
     const kitsBefore = g.player.inventory.medkits;
-    globalThis.SAEED.input.state.use = true;
+    globalThis.OCTAFALL.input.state.use = true;
     // Poll rather than sleeping a fixed time: dt is clamped to 100ms, so under
     // software rendering the game clock runs slower than the wall clock and a
     // fixed wait is not long enough for a 1.6s heal.
@@ -466,9 +466,9 @@ async function main() {
   ok('med kit restores health', healed.after > healed.before, `${healed.before} → ${healed.after}`);
 
   // ---------- combat vs a bot ----------
-  await page.evaluate(() => { globalThis.SAEED.game.freezeBots = false; });
+  await page.evaluate(() => { globalThis.OCTAFALL.game.freezeBots = false; });
   const combat = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const bot = g.bots.find((b) => b.alive);
     // Move the duel to an empty patch of desert. Anywhere else the bot may be
     // behind cover, and a blocked shot is correct behaviour, not a bug.
@@ -499,14 +499,14 @@ async function main() {
   ok('the match is still running after the duel', combat.state === 'playing', combat.state);
   ok('shooting damages an enemy', combat.hpAfter < combat.hpBefore, `${combat.hpBefore} → ${combat.hpAfter}`);
   ok('enough hits eliminate an enemy', !combat.alive && combat.kills >= 1);
-  const alive = await page.evaluate(() => globalThis.SAEED.game.aliveBots);
+  const alive = await page.evaluate(() => globalThis.OCTAFALL.game.aliveBots);
   ok('enemy counter drops on the HUD', (await page.textContent('#enemy-count')) === String(alive) && alive < 9,
     await page.textContent('#enemy-count'));
   await page.screenshot({ path: `${SHOTS}07-combat.png` });
 
   // ---------- AI shoots back ----------
   const aiDamage = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const bot = g.bots.find((b) => b.alive);
     // isolate the duel: bots fight the NEAREST enemy, and the parked bots stand
     // a few metres apart, so a parked neighbour would win the bot's attention
@@ -540,7 +540,7 @@ async function main() {
 
   // ---------- zone ----------
   const zone = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.zone.phase = 0; g.zone.state = 'shrinking'; g.zone.timer = 0;
     // measure from after the reset: the ring may already have been shrinking
     await new Promise((r) => setTimeout(r, 250));
@@ -571,19 +571,19 @@ async function main() {
   await page.locator('#btn-pause').tap();
   await sleep(300);
   ok('pause screen opens', await page.isVisible('#pause')
-    && await page.evaluate(() => globalThis.SAEED.game.state) === 'paused');
+    && await page.evaluate(() => globalThis.OCTAFALL.game.state) === 'paused');
   await page.locator('#btn-resume').tap();
   await sleep(300);
-  ok('resume returns to play', await page.evaluate(() => globalThis.SAEED.game.state) === 'playing');
+  ok('resume returns to play', await page.evaluate(() => globalThis.OCTAFALL.game.state) === 'playing');
 
   // ---------- v2.1: armour vest ----------
   const vest = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const it = g.loot.items.find((i) => i.type === 'armor' && !i.taken);
     g.player.inventory.armor = 0;
     g.player.pos.x = it.x + 0.6; g.player.pos.z = it.z + 0.6;
     await new Promise((r) => setTimeout(r, 300));
-    globalThis.SAEED.input.state.interact = true;
+    globalThis.OCTAFALL.input.state.interact = true;
     const deadline = performance.now() + 8000;
     while (performance.now() < deadline && g.player.inventory.armor === 0) await new Promise((r) => setTimeout(r, 100));
     const armor = g.player.inventory.armor;
@@ -593,11 +593,11 @@ async function main() {
   });
   ok('an armour vest can be picked up', vest.armor > 0 && vest.bar, JSON.stringify(vest));
   ok('armour soaks part of a hit', vest.lost > 0 && vest.lost < 20, `lost ${vest.lost}`);
-  await page.evaluate(() => { const g = globalThis.SAEED.game; g.player.health.value = g.player.health.max; });
+  await page.evaluate(() => { const g = globalThis.OCTAFALL.game; g.player.health.value = g.player.health.max; });
 
   // ---------- v2.1: supply drop ----------
   const drop = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const before = g.loot.items.length;
     g.airdrop.reset();                    // the long suite may already have seen one
     g.matchTime = Math.max(g.matchTime, g.airdrop.cfg.at);
@@ -614,7 +614,7 @@ async function main() {
 
   // ---------- v2.1: zone guidance ----------
   const arrow = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const z = g.zone;
     g.player.pos.x = z.center.x + z.radius + 25; g.player.pos.z = z.center.z; g.player.pos.y = 0;
     await new Promise((r) => setTimeout(r, 400));
@@ -628,7 +628,7 @@ async function main() {
 
   // ---------- victory ----------
   await page.evaluate(() => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.player.health.value = 100;
     g.player.pos.x = g.zone.center.x; g.player.pos.z = g.zone.center.z;
     g.bots.filter((b) => b.alive).forEach((b) => g._damageBot(b, 999));
@@ -648,8 +648,8 @@ async function main() {
     place: document.getElementById('win-place').textContent,
     stats: document.querySelectorAll('#win-stats .stat').length,
     total: document.querySelector('#win-xp .xp-row.total b')?.textContent ?? '',
-    xp: globalThis.SAEED.profile.data.xp,
-    wins: globalThis.SAEED.profile.data.wins,
+    xp: globalThis.OCTAFALL.profile.data.xp,
+    wins: globalThis.OCTAFALL.profile.data.wins,
     feed: document.querySelectorAll('#kill-feed .kf-row').length,
   }));
   ok('results show 1st place and four stats', res.place.startsWith('#1') && res.stats === 4, JSON.stringify(res));
@@ -661,7 +661,7 @@ async function main() {
   await page.locator('#btn-play-again').tap();
   await sleep(900);
   const restarted = await page.evaluate(() => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     return { state: g.state, bots: g.aliveBots, hp: g.player.health.value, loot: g.loot.remaining, t: performance.now() };
   });
   ok('PLAY AGAIN restarts in place (no page reload)', restarted.t > navBefore);
@@ -670,7 +670,7 @@ async function main() {
     JSON.stringify(restarted));
 
   // ---------- defeat ----------
-  await page.evaluate(() => { globalThis.SAEED.game.player.takeDamage(999); });
+  await page.evaluate(() => { globalThis.OCTAFALL.game.player.takeDamage(999); });
   await sleep(2400);
   ok('defeat screen appears when Saeed dies', await page.isVisible('#defeat'));
   ok('defeat headline reads انتهت الجولة', (await page.textContent('#defeat .lose')).trim() === 'انتهت الجولة');
@@ -678,21 +678,21 @@ async function main() {
   await page.screenshot({ path: `${SHOTS}10-defeat.png` });
   await page.locator('#btn-retry').tap();
   await sleep(700);
-  ok('retry starts a fresh round', await page.evaluate(() => globalThis.SAEED.game.state) === 'playing');
+  ok('retry starts a fresh round', await page.evaluate(() => globalThis.OCTAFALL.game.state) === 'playing');
   ok('retry restores full colour', await page.evaluate(() => !document.getElementById('game-canvas').classList.contains('desat')));
 
   // ---------- story ----------
   // leaving a lost round for the lobby must also end its slow motion
-  await page.evaluate(() => { globalThis.SAEED.game.timeScale = 0.3; globalThis.SAEED.goMenu(); });
+  await page.evaluate(() => { globalThis.OCTAFALL.game.timeScale = 0.3; globalThis.OCTAFALL.goMenu(); });
   await sleep(500);
-  ok('the lobby runs at normal speed after a defeat', await page.evaluate(() => globalThis.SAEED.game.timeScale) === 1);
+  ok('the lobby runs at normal speed after a defeat', await page.evaluate(() => globalThis.OCTAFALL.game.timeScale) === 1);
   await page.locator('#btn-story').tap();
   await sleep(1200);
   const s1 = await page.evaluate(() => ({
     visible: !document.getElementById('story').classList.contains('hidden'),
     text: document.getElementById('story-text').textContent,
     dots: document.querySelectorAll('#story-dots i').length,
-    cam: globalThis.SAEED.game.cam.camera.position.toArray(),
+    cam: globalThis.OCTAFALL.game.cam.camera.position.toArray(),
   }));
   ok('the story opens from the lobby with five panels', s1.visible && s1.dots === 5 && s1.text.includes('أوكتا'), JSON.stringify(s1));
   await page.screenshot({ path: `${SHOTS}14-story.png` });
@@ -700,13 +700,13 @@ async function main() {
   await sleep(1500);
   const s2 = await page.evaluate(() => ({
     text: document.getElementById('story-text').textContent,
-    cam: globalThis.SAEED.game.cam.camera.position.toArray(),
+    cam: globalThis.OCTAFALL.game.cam.camera.position.toArray(),
   }));
-  ok('NEXT moves to panel 2 and an aerial camera shot', s2.text.includes('سعيد رويال') && s2.cam[1] > 60, JSON.stringify(s2.cam));
+  ok('NEXT moves to panel 2 and an aerial camera shot', s2.text.includes('نجوم') && s2.cam[1] > 60, JSON.stringify(s2.cam));
   await page.screenshot({ path: `${SHOTS}15-story-aerial.png` });
   await page.locator('#story-skip').tap();
   await sleep(500);
-  ok('SKIP returns to the lobby', await page.isVisible('#menu') && await page.evaluate(() => globalThis.SAEED.game.cinematic === null));
+  ok('SKIP returns to the lobby', await page.isVisible('#menu') && await page.evaluate(() => globalThis.OCTAFALL.game.cinematic === null));
 
   // ---------- v3.1: settings, layout editor, first person ----------
   await page.locator('#btn-settings').tap();
@@ -728,7 +728,7 @@ async function main() {
   });
   ok('button opacity applies to the HUD', await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--btn-op').trim() === '0.45'));
-  await page.evaluate(() => globalThis.SAEED.settings.set('buttonOpacity', 0.7));
+  await page.evaluate(() => globalThis.OCTAFALL.settings.set('buttonOpacity', 0.7));
   await page.locator('#btn-layout').tap();
   await sleep(600);
   const fireBox0 = await page.locator('[data-action="fire"]').boundingBox();
@@ -741,13 +741,13 @@ async function main() {
   await page.mouse.up();
   await sleep(200);
   const fireBox1 = await page.locator('[data-action="fire"]').boundingBox();
-  const saved = await page.evaluate(() => globalThis.SAEED.settings.get('layout').fire);
+  const saved = await page.evaluate(() => globalThis.OCTAFALL.settings.get('layout').fire);
   ok('dragging a control in the editor moves it and saves the spot',
     Math.abs(fireBox1.x - fireBox0.x + 60) < 4 && saved && saved.dx === -60 && saved.dy === -36, JSON.stringify(saved));
   await page.screenshot({ path: `${SHOTS}19-layout-editor.png` });
   await page.locator('#le-reset').tap();
   await sleep(200);
-  ok('Default puts the controls back', await page.evaluate(() => Object.keys(globalThis.SAEED.settings.get('layout')).length === 0));
+  ok('Default puts the controls back', await page.evaluate(() => Object.keys(globalThis.OCTAFALL.settings.get('layout')).length === 0));
   await page.locator('#le-done').tap();
   await sleep(300);
   ok('saving the layout returns to settings', await page.isVisible('#settings'));
@@ -755,7 +755,7 @@ async function main() {
   await sleep(300);
 
   const fpp = await page.evaluate(async () => {
-    const S = globalThis.SAEED, g = S.game;
+    const S = globalThis.OCTAFALL, g = S.game;
     // The visible third-person model is updated by the simulation, not by
     // the setting itself. Require game progress instead of a wall-clock delay.
     const waitForCameraFrames = async () => {
@@ -785,12 +785,12 @@ async function main() {
   ok('OCTA stays out of first-person view', !fpp.octa, JSON.stringify(fpp));
   ok('a full magazine hides RELOAD and no frags hides the grenade button', fpp.reloadHidden && fpp.grenadeHidden, JSON.stringify(fpp));
   await sleep(300);
-  await page.evaluate(() => globalThis.SAEED.startMatch());
+  await page.evaluate(() => globalThis.OCTAFALL.startMatch());
   await sleep(500);
 
   // ---------- Uncle Mansour ----------
   const mansour = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const m = g.map.spawns.npcMansour;
     // the retry above starts a fresh round on the plane: put Saeed on the ground
     g.player.inPlane = false; g.player.dropping = false; g.player.pos.y = 0;
@@ -807,7 +807,7 @@ async function main() {
   ok('the lobby lists three daily challenges', await page.evaluate(() => document.querySelectorAll('#challenge-list .ch-row').length) === 3);
 
   const nade = await page.evaluate(async () => {
-    const S = globalThis.SAEED, g = S.game, p = g.player;
+    const S = globalThis.OCTAFALL, g = S.game, p = g.player;
     g.freezeBots = true;
     // Use an open patch with enough clearance for the entire throw.
     let spot = null;
@@ -842,7 +842,7 @@ async function main() {
   ok('the blast eliminates a rival at the landing point and counts a grenade kill', !nade.botAlive && nade.kills === 1, JSON.stringify(nade));
 
   const drive = await page.evaluate(async () => {
-    const S = globalThis.SAEED, g = S.game, p = g.player;
+    const S = globalThis.OCTAFALL, g = S.game, p = g.player;
     const b = g.buggies.find((x) => !x.destroyed);
     const e = b.exitPoint();
     p.pos.x = e.x; p.pos.z = e.z; p.pos.y = 0;
@@ -865,7 +865,7 @@ async function main() {
   ok('Saeed rides in the seat', drive.follow < 1, String(drive.follow));
   await page.screenshot({ path: `${SHOTS}16-buggy.png` });
   const out = await page.evaluate(async () => {
-    const S = globalThis.SAEED, g = S.game;
+    const S = globalThis.OCTAFALL, g = S.game;
     S.input.keyboard.z = 0; S.input.syncMove();
     await new Promise((r) => setTimeout(r, 900));
     S.input.state.interact = true;
@@ -875,7 +875,7 @@ async function main() {
   ok('interact again gets out, and the distance counts toward challenges', out.out && out.driven > 8, JSON.stringify(out));
 
   const quest = await page.evaluate(async () => {
-    const S = globalThis.SAEED, g = S.game, p = g.player;
+    const S = globalThis.OCTAFALL, g = S.game, p = g.player;
     const it = g.quest.item;
     const chip0 = !document.getElementById('quest-chip').classList.contains('hidden');
     p.pos.x = it.x + 0.5; p.pos.z = it.z; p.pos.y = it.ground ?? 0;
@@ -898,7 +898,7 @@ async function main() {
 
   // ---------- draw-call budget ----------
   const perfInfo = await page.evaluate(() => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     g.render();
     return {
       calls: g.renderer.info.render.calls,
@@ -917,7 +917,7 @@ async function main() {
   // ---------- crash resilience ----------
   // Phones drop the GPU context under memory pressure; the game must survive it.
   const gl = await page.evaluate(async () => {
-    const g = globalThis.SAEED.game;
+    const g = globalThis.OCTAFALL.game;
     const ext = g.renderer.getContext().getExtension('WEBGL_lose_context');
     if (!ext) return { skipped: true };
     ext.loseContext();
@@ -925,15 +925,15 @@ async function main() {
     const lost = g.contextLost;
     ext.restoreContext();
     await new Promise((r) => setTimeout(r, 1200));
-    if (g.state === 'paused') globalThis.SAEED.resumeMatch();
+    if (g.state === 'paused') globalThis.OCTAFALL.resumeMatch();
     await new Promise((r) => setTimeout(r, 300));
     return { lost, restored: !g.contextLost, state: g.state };
   });
   ok('the game survives a lost GPU context', gl.skipped || (gl.lost && gl.restored && gl.state !== 'idle'), JSON.stringify(gl));
   ok('the mobile build skips MSAA to save GPU memory', await page.evaluate(() =>
-    globalThis.SAEED.game.renderer.getContextAttributes().antialias === false));
+    globalThis.OCTAFALL.game.renderer.getContextAttributes().antialias === false));
   ok('a match in progress is flagged for crash recovery', await page.evaluate(() =>
-    localStorage.getItem('saeed_running_v1') !== null || globalThis.SAEED.game.state !== 'playing'));
+    localStorage.getItem('octafall_running_v1') !== null || globalThis.OCTAFALL.game.state !== 'playing'));
 
   // ---------- performance sample ----------
   const perf = await page.evaluate(async () => {
@@ -960,50 +960,50 @@ async function main() {
   await dpage.goto(APP_URL, { waitUntil: 'load' });
   await sleep(900);
   await dpage.click('#splash');await dpage.click('#story-skip');
-  await dpage.evaluate(() => globalThis.SAEED.setDrop({ ...globalThis.SAEED.game.map.spawns.player }));
+  await dpage.evaluate(() => globalThis.OCTAFALL.setDrop({ ...globalThis.OCTAFALL.game.map.spawns.player }));
   await dpage.click('#btn-play');
   await sleep(900);
 
   // Space jumps out of the plane on desktop
   await dpage.keyboard.press('Space');
-  const djump = await dpage.waitForFunction(() => globalThis.SAEED.game.player.dropping, null, { timeout: 15000 })
+  const djump = await dpage.waitForFunction(() => globalThis.OCTAFALL.game.player.dropping, null, { timeout: 15000 })
     .then(() => true).catch(() => false);
   ok('desktop Space jumps out of the plane', djump);
-  await dpage.waitForFunction(() => { const p = globalThis.SAEED.game.player; return !p.dropping && !p.inPlane; }, null, { timeout: 180000 }).catch(() => {});
-  await dpage.evaluate(() => { globalThis.SAEED.game.freezeBots = true; });
+  await dpage.waitForFunction(() => { const p = globalThis.OCTAFALL.game.player; return !p.dropping && !p.inPlane; }, null, { timeout: 180000 }).catch(() => {});
+  await dpage.evaluate(() => { globalThis.OCTAFALL.game.freezeBots = true; });
 
-  const dBefore = await dpage.evaluate(() => ({ ...globalThis.SAEED.game.player.pos }));
+  const dBefore = await dpage.evaluate(() => ({ ...globalThis.OCTAFALL.game.player.pos }));
   await dpage.keyboard.down('KeyW');
   // Poll instead of sleeping: dt is clamped, so software rendering slows the
   // game clock below wall-clock time and a fixed wait moves the player too little.
   await dpage.waitForFunction(([x, z]) => {
-    const p = globalThis.SAEED.game.player.pos;
+    const p = globalThis.OCTAFALL.game.player.pos;
     return Math.hypot(p.x - x, p.z - z) > 2.5;
   }, [dBefore.x, dBefore.z], { timeout: 10000 }).catch(() => {});
   await dpage.keyboard.up('KeyW');
-  const dAfter = await dpage.evaluate(() => ({ ...globalThis.SAEED.game.player.pos }));
+  const dAfter = await dpage.evaluate(() => ({ ...globalThis.OCTAFALL.game.player.pos }));
   ok('desktop WASD moves the player',
     Math.hypot(dAfter.x - dBefore.x, dAfter.z - dBefore.z) > 1.5,
     `${Math.hypot(dAfter.x - dBefore.x, dAfter.z - dBefore.z).toFixed(2)}m`);
 
   // crouch, fire and reload are disabled mid-air by design: land first
-  await dpage.waitForFunction(() => { const p = globalThis.SAEED.game.player; return !p.dropping && !p.inPlane; }, null, { timeout: 180000 }).catch(() => {});
+  await dpage.waitForFunction(() => { const p = globalThis.OCTAFALL.game.player; return !p.dropping && !p.inPlane; }, null, { timeout: 180000 }).catch(() => {});
   await dpage.keyboard.press('KeyC');
-  await dpage.waitForFunction(() => globalThis.SAEED.game.player.crouching);
-  ok('desktop C toggles crouch', await dpage.evaluate(() => globalThis.SAEED.game.player.crouching));
+  await dpage.waitForFunction(() => globalThis.OCTAFALL.game.player.crouching);
+  ok('desktop C toggles crouch', await dpage.evaluate(() => globalThis.OCTAFALL.game.player.crouching));
   await dpage.keyboard.press('KeyC');
 
-  const dMag = await dpage.evaluate(() => globalThis.SAEED.game.player.inventory.weapon.mag);
-  await dpage.evaluate(() => { globalThis.SAEED.input.state.fire = true; });
-  await dpage.waitForFunction(mag => globalThis.SAEED.game.player.inventory.weapon.mag < mag, dMag);
-  await dpage.evaluate(() => { globalThis.SAEED.input.state.fire = false; });
+  const dMag = await dpage.evaluate(() => globalThis.OCTAFALL.game.player.inventory.weapon.mag);
+  await dpage.evaluate(() => { globalThis.OCTAFALL.input.state.fire = true; });
+  await dpage.waitForFunction(mag => globalThis.OCTAFALL.game.player.inventory.weapon.mag < mag, dMag);
+  await dpage.evaluate(() => { globalThis.OCTAFALL.input.state.fire = false; });
   ok('desktop fire spends ammo',
-    await dpage.evaluate(() => globalThis.SAEED.game.player.inventory.weapon.mag) < dMag);
+    await dpage.evaluate(() => globalThis.OCTAFALL.game.player.inventory.weapon.mag) < dMag);
 
   await dpage.keyboard.press('KeyR');
-  await dpage.waitForFunction(() => globalThis.SAEED.game.player.inventory.weapon.reloading);
+  await dpage.waitForFunction(() => globalThis.OCTAFALL.game.player.inventory.weapon.reloading);
   ok('desktop R reloads', await dpage.evaluate(() =>
-    globalThis.SAEED.game.player.inventory.weapon.reloading));
+    globalThis.OCTAFALL.game.player.inventory.weapon.reloading));
 
   await dpage.keyboard.press('Escape');
   await sleep(300);
