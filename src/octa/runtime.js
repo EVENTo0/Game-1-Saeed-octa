@@ -370,6 +370,23 @@ export class OctaRuntime {
         this.trail.quaternion.setFromUnitVectors(this._up, this._v);
       }
     }
+    this.star.scale.setScalar(1);
+    if (!live && g.cinematic?.panel === 1) this._storyStar(g.cinematic.elapsed);
+  }
+
+  /** Story panel 2: stars come down over the sleeping island, one after another. */
+  _storyStar(t) {
+    const every = 3.2, i = Math.floor(t / every), k = (t % every) / every;
+    const a = i * 2.4 + 0.6, x = Math.cos(a) * 70, z = Math.sin(a) * 50 + 40;
+    this._v.set(-0.55, 1, -0.25).normalize();
+    const up = (1 - k) * 190;
+    this.star.visible = true;
+    this.star.position.set(x + this._v.x * up, this._v.y * up, z + this._v.z * up);
+    this.star.scale.setScalar(3.2);
+    this.core.rotation.set(t * 1.3, t * 1.9, 0);
+    this.core.scale.setScalar(1); this.halo.scale.setScalar(1.6 + Math.sin(t * 9) * 0.15);
+    this.beam.visible = false; this.trail.visible = true;
+    this.trail.quaternion.setFromUnitVectors(this._up, this._v);
   }
 
   dispose() {

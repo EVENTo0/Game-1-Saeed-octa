@@ -160,6 +160,16 @@ class ScriptedPlayer {
       input.run = !committed || !!safe;
     }
 
+    // --- weapon choice ---
+    // Rivals open up at 25-50 m. Any player answers with the gun that reaches,
+    // rather than standing there holding a shotgun.
+    if (near && w && !w.reloading) {
+      const reach = (x) => (x.mag + x.reserve === 0 ? -1 : { shotgun: 18, smg: 40 }[x.def.class] ?? 65);
+      const slots = p.inventory.slots;
+      const other = slots[1 - p.inventory.active];
+      if (other && reach(w) < nd && reach(other) > reach(w)) { p.inventory.switchTo(1 - p.inventory.active); return input; }
+    }
+
     // --- shooting ---
     // A real player does not hold the trigger while still swinging onto target,
     // and does not open up at 90m with a rifle. Both were making the scripted

@@ -89,6 +89,8 @@ export class Bot {
     const a = this.rng() * Math.PI * 2;
     const rad = Math.sqrt(this.rng()) * r;
     this.target = { x: c.x + Math.cos(a) * rad, z: c.z + Math.sin(a) * rad };
+    // never stroll to somewhere it would have to run straight back from
+    this.target = zone?.safePoint(this.target.x, this.target.z, 0.6) ?? this.target;
     this.retargetIn = 4 + this.rng() * 5;
   }
 
@@ -147,9 +149,15 @@ export class Bot {
     }
 
     // Zone safety overrides everything
-    const safe = zone ? zone.safePoint(this.pos.x, this.pos.z) : null;
+    // ...but only while it is really in danger. A rival with an enemy in sight
+    // that merely stands near the edge keeps fighting: it used to stay in
+    // "flee" there without ever firing, and the match could not end.
+    const edge = sees ? Math.max(zone?.cfg.margin ?? 0, 0.94) : undefined;
+    const safe = zone ? zone.safePoint(this.pos.x, this.pos.z, edge) : null;
+    const outside = !!zone && zone.isOutside(this.pos.x, this.pos.z);
     if (safe) {
       this.state = BotState.FLEE_ZONE;
+      this.retargetIn = 0;          // the old destination is behind it now
       this.target = safe;
     } else if (sees) {
       const d = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
@@ -170,7 +178,7 @@ export class Bot {
     const distToTarget = Math.hypot(dx, dz);
     let speed = this.state === BotState.WANDER && !this.hunting ? B.walkSpeed : B.chaseSpeed;
     let stopAt = this.state === BotState.ENGAGE ? 12 : 1.4;
-    if (this.state === BotState.FLEE_ZONE) { speed = B.chaseSpeed; stopAt = 1.2; }
+    if (this.state === BotState.FLEE_ZONE) { speed = B.chaseSpeed; stopAt = 0.3; }
 
     if (this.slideTimer > 0) this.slideTimer -= dt;
 
@@ -209,7 +217,7 @@ export class Bot {
           }
         }
       }
-      if(zone?.safePoint(this.pos.x+dir.x*2,this.pos.z+dir.z*2))dir={x:0,z:0};
+      if(zone?.safePoint(this.pos.x+dir.x*2,this.pos.z+dir.z*2,edge))dir={x:0,z:0};
       this.vel.x=dir.x*speed;this.vel.z=dir.z*speed;this.moving=Math.hypot(this.vel.x,this.vel.z)>.4;
     }
     // face the player when engaging, else face movement
@@ -256,7 +264,7 @@ export class Bot {
     this.dryFor = this.weapon.mag === 0 && this.weapon.reserve === 0 ? this.dryFor + dt : 0;
     if (this.dryFor > 6) this.weapon.reserve = this.weapon.def.magSize * 2;
     if (this.weapon.needsReload() && this.weapon.mag === 0) this.weapon.startReload();
-    if (this.alive && !safe && sees && this.sightTimer >= B.reactionTime && !this.weapon.reloading && !ctx.holdFire) {
+    if (this.alive && !outside && sees && this.sightTimer >= B.reactionTime && !this.weapon.reloading && !ctx.holdFire) {
       const d = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
       if (d <= this.weapon.def.range * 0.8 && this.fireTimer <= 0) {
         if (this.burstLeft <= 0) this.burstLeft = B.burst;

@@ -65,7 +65,7 @@ h2{font-size:clamp(20px,5vw,30px);color:var(--gold-soft)}
 .menu-btn{
   width:100%;min-height:54px;padding:14px 20px;border-radius:14px;cursor:pointer;
   font-family:inherit;font-size:clamp(15px,4vw,19px);font-weight:700;
-  color:var(--text);background:rgba(61,42,122,.5);
+  color:var(--text);background:rgba(23,34,76,.78);
   border:1px solid rgba(91,124,255,.45);transition:transform .08s, background .15s;
 }
 .menu-btn:active{transform:scale(.97);background:rgba(91,124,255,.55)}
@@ -1070,3 +1070,5 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 #seal-count{white-space:nowrap;font-size:12px}
 #menu #btn-season span{line-height:1.25}
 @media(min-height:461px){#clash-board{left:calc(var(--side-pad) + 124px)}}
+.lobby .level-badge small{font-size:8px;letter-spacing:0;line-height:1}
+.lobby .level-badge b{line-height:1}

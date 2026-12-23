@@ -210,6 +210,7 @@ const story = {
   finish(play = false) {
     if (uiState !== 'story') return;
     game.cinematic = null;
+    if (game.atmosphere !== 'dusk') game.setAtmosphere('dusk');
     profile.data.storySeen = true;
     profile.save();
     if (play) { chooseDrop(game.map.spawns.coffeeDrop,true); startMatch(); }

@@ -1167,6 +1167,9 @@ export class Game {
       [[s.x + 1, 1.65, s.z - 4.4], [s.x + 1.45, 1.55, s.z - 4.1], [s.x - 0.38, 1.15, s.z], 36],
     ];
     const [from, to, focus, fov] = shots[i];
+    // the second panel is the night the stars fell; the rest happen at dusk
+    const sky = i === 1 ? 'night' : 'dusk';
+    if (this.atmosphere !== sky) this.setAtmosphere(sky);
     this.cinematic = { from: new THREE.Vector3(...from), to: new THREE.Vector3(...to),
       focus: new THREE.Vector3(...focus), fov, elapsed: 0, panel: i };
   }

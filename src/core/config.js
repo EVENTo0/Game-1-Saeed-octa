@@ -50,9 +50,9 @@ export const CONFIG = {
     chaseSpeed: 5.0,
     fireInterval: 0.55,
     burst: 3,
-    reactionTime: 0.6,
-    accuracy: 0.56,       // 0..1 chance the shot is "aimed"; tuned for 10 players (tests/balance.mjs)
-    damage: 9,
+    reactionTime: 0.5,
+    accuracy: 0.76,       // 0..1 chance the shot is "aimed"; tuned for 10 players (tests/balance.mjs)
+    damage: 11,
     loseSightTime: 3.5,
   },
   zone: {

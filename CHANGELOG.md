@@ -25,10 +25,19 @@ the other.
   fight starts, with its own volume.
 - **Look.** Indigo and starlight palette, new splash art, and a rebuilt lobby
   with mode and power pickers.
-- **Story.** Panels 2 and 3 now tell how the stars fell and OCTA woke.
+- **Story.** Panels 2 and 3 now tell how the stars fell and OCTA woke; the
+  second plays at night with stars coming down over the island.
 - **Fixes carried over from the base**
   - Rivals that ran out of ammunition followed you round with an empty gun for
     the rest of the match. They now find more after a few seconds.
+  - Four Fall matches in ten could stall for ever: a rival near the edge of the
+    ring stayed in "flee" there and never fired. None of the 200 matches
+    simulated on the final values stalled (`npm run balance`).
+  - Rivals circled at 26 m without closing in. They now press the attack, and
+    aim, damage and reaction were raised to match. The scripted player wins
+    54% of matches at low skill (0.35) and 74% at average skill (0.55),
+    without using powers, stars or grenades. The harness player now switches
+    to the gun that reaches, as people do.
   - Tents, awnings and sandbags rendered almost black.
-- **Tests.** 23 new unit tests and a 21-check browser suite
+- **Tests.** 25 new unit tests (220 in all) and a 21-check browser suite
   (`npm run smoke:octafall`).

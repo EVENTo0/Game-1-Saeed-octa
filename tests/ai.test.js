@@ -131,10 +131,16 @@ describe('Bot navigation around geometry', () => {
 
   it('still drives straight at its target in the open', () => {
     const bot = new Bot({ x: 0, z: -8, name: 'Salem' });
-    for (let t = 0; t < 6; t += 1 / 30) bot.update(1 / 30, ctx({ colliders: [], zone: fleeZone() }));
-    // reached the ring, and did not wander off sideways doing it
-    expect(bot.pos.z).toBeGreaterThan(2);
-    expect(Math.abs(bot.pos.x)).toBeLessThan(2);
+    const zone = fleeZone();
+    let sideways = 0, t = 0;
+    for (; t < 6 && bot.pos.z < 4.5; t += 1 / 30) {
+      bot.update(1 / 30, ctx({ colliders: [], zone }));
+      sideways = Math.max(sideways, Math.abs(bot.pos.x));
+    }
+    // reached the ring, and did not wander off sideways doing it (what it does
+    // once it is safely inside is a different question)
+    expect(bot.pos.z).toBeGreaterThan(4);
+    expect(sideways).toBeLessThan(2);
   });
 
   it('gets through a doorway gap rather than stopping at the wall', () => {
