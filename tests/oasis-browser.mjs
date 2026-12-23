@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
-import {resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
-import {configureGraphics} from './browser-profile.mjs';
+import {configureGraphics,openSingleFile} from './browser-profile.mjs';
 
 mkdirSync('checks', {recursive:true});
 const browser = await chromium.launch({
@@ -23,7 +21,7 @@ try {
   const shot = name => page.screenshot({path:'checks/oasis-'+name+'.png'});
   const pass = text => console.log('PASS',text);
   await configureGraphics(page);
-  await page.goto(pathToFileURL(resolve('dist-single/octafall.html')).href);
+  await openSingleFile(page);
   await tap('splash');
   for (let i=0; i<5; i++) {
     await page.waitForFunction(panel=>{

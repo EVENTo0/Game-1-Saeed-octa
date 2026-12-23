@@ -1,7 +1,5 @@
-import {configureGraphics} from './browser-profile.mjs';
+import {configureGraphics,openSingleFile} from './browser-profile.mjs';
 import {chromium} from 'playwright';
-import {resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {mkdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -17,7 +15,7 @@ try{
  page.setDefaultTimeout(60000);
  const tap=id=>page.locator('#'+id).tap();
  await configureGraphics(page);
-  await page.goto(pathToFileURL(resolve('dist-single/octafall.html')).href);
+  await openSingleFile(page);
  await tap('splash');await tap('story-skip');await tap('btn-rally');await tap('rr-other');
  assert.equal(await page.textContent('#rr-title'),'غروب المرفأ');
  await tap('rr-start');

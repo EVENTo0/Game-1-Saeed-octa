@@ -1,7 +1,5 @@
-import {configureGraphics} from './browser-profile.mjs';
+import {configureGraphics,openSingleFile} from './browser-profile.mjs';
 import {chromium} from 'playwright';
-import {resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {mkdirSync,readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 mkdirSync('checks',{recursive:true});
@@ -16,7 +14,7 @@ const shot=async n=>p.screenshot({path:'checks/'+n+'.png'});
 const pass=s=>console.log('PASS',s);
 try{
  await configureGraphics(p);
-  await p.goto(pathToFileURL(resolve('dist-single/octafall.html')).href);
+  await openSingleFile(p);
  await p.waitForFunction(()=>!!globalThis.OCTAFALL,null,{timeout:65000});await shot('start');
  await tap('splash');await tap('story-skip');await p.waitForTimeout(680);await shot('lobby');
  assert.equal(await p.textContent('#app-version'),'v'+JSON.parse(readFileSync('package.json','utf8')).version);pass('offline boot and lobby');
