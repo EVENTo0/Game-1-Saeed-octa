@@ -53,7 +53,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
       normalScale: t ? new THREE.Vector2(opts.normalScale ?? 1, opts.normalScale ?? 1) : undefined,
       ...opts.material,
     });
-    if (opts.weather !== 0) weathered(m, opts.weather ?? 1);
+    if (opts.weather !== 0 && quality !== 'low') weathered(m, opts.weather ?? 1);
     disposables.push(m);
     return m;
   };
@@ -280,13 +280,13 @@ export function buildWorld(map, { quality = 'med' } = {}) {
   const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 5.2, 6);
   const palmLeafGeo = buildPalmFrond();
   const crateGeo = new THREE.BoxGeometry(1, 1, 1);
-  const rockGeo = roughen(new THREE.IcosahedronGeometry(1, 2), 0.3, 1.7);
+  const rockGeo = roughen(new THREE.IcosahedronGeometry(1, 1), 0.3, 1.7);
   const matPalmT = M(C.palmTrunk, 'wood', { normalScale: 0.7 });
   const matPalmL = M(C.palmLeaf, null, { weather: 0, roughness: 0.78, material: { side: THREE.DoubleSide } });
   const sandbagGeo = new THREE.CapsuleGeometry(0.17, 0.62, 3, 6).rotateZ(Math.PI / 2);
   const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 10);
   const hayGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.7, 12);
-  const bushGeo = roughen(new THREE.IcosahedronGeometry(0.75, 2), 0.24, 4);
+  const bushGeo = roughen(new THREE.IcosahedronGeometry(0.75, 2), 0.3, 5, true);
   const roadGeo = new THREE.PlaneGeometry(1, 1);
   disposables.push(palmTrunkGeo, palmLeafGeo, crateGeo, rockGeo, sandbagGeo, wheelGeo, hayGeo, bushGeo, roadGeo);
 
@@ -473,14 +473,14 @@ export function buildWorld(map, { quality = 'med' } = {}) {
         break;
       }
       case 'bush': {
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < 2; k++) {
           const m = new THREE.Mesh(bushGeo, matBush);
           const a = p.rot + k * 2.1;
           m.position.set(p.x + Math.cos(a) * p.scale * 0.4, p.scale * 0.42, p.z + Math.sin(a) * p.scale * 0.4);
           m.scale.set(p.scale * (0.72 + k * 0.1), p.scale * (0.62 + k * 0.1), p.scale * (0.72 + k * 0.1));
           group.add(m);
         }
-        for (let k = 0; k < 13; k++) {
+        for (let k = 0; k < 9; k++) {
           const leaf = new THREE.Mesh(palmLeafGeo, matFrond);
           const s = p.scale * (0.55 + (k % 3) * 0.1);
           leaf.position.set(p.x, p.scale * 0.12, p.z);
@@ -548,7 +548,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
 }
 
 /** Push a smooth lump about so it reads as broken rock (or foliage). Same result every time. */
-function roughen(geo, amount, freq) {
+function roughen(geo, amount, freq, smooth = false) {
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -557,6 +557,10 @@ function roughen(geo, amount, freq) {
     p.setXYZ(i, x * k, y * k, z * k);
   }
   geo.computeVertexNormals();
+  if (smooth) {                         // unindexed, so faceted: point the normals outward for a soft leafy lump
+    const n = geo.attributes.normal;
+    for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getY(i), p.getZ(i)) || 1; n.setXYZ(i, p.getX(i) / l, p.getY(i) / l, p.getZ(i) / l); }
+  }
   return geo;
 }
 
@@ -571,12 +575,10 @@ function weathered(m, amount) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vOW;
-      float owHash(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
-      float owNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(owHash(i), owHash(i + vec3(1,0,0)), f.x), mix(owHash(i + vec3(0,1,0)), owHash(i + vec3(1,1,0)), f.x), f.y),
-                   mix(mix(owHash(i + vec3(0,0,1)), owHash(i + vec3(1,0,1)), f.x), mix(owHash(i + vec3(0,1,1)), owHash(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      // a few crossed waves: uneven enough to hide tiling, and cheap on a phone
+      float owBroad(vec3 p) { return 0.5 + 0.25 * (sin(p.x * 0.31 + 1.7 * sin(p.z * 0.23 + p.y * 0.4)) + sin(p.z * 0.37 - p.x * 0.17 + p.y * 0.6)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      { float broad = owNoise(vOW * vec3(0.16, 0.34, 0.16)) * 0.65 + owNoise(vOW * 0.9) * 0.35;
+      { float broad = owBroad(vOW);
         ${amount >= 1 ? `float foot = 1.0 - smoothstep(0.0, 1.5, vOW.y + broad * 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.6, 0.55), foot * 0.75);` : ''}
         diffuseColor.rgb *= ${(1 - 0.17 * amount).toFixed(3)} + broad * ${(0.34 * amount).toFixed(3)}; }`);

@@ -161,12 +161,16 @@ async function main() {
     const g = globalThis.OCTAFALL.game;
     g.render();
     const gl = g.renderer.getContext();
-    const px = new Uint8Array(4);
-    gl.readPixels(Math.floor(gl.drawingBufferWidth / 2), Math.floor(gl.drawingBufferHeight / 2),
-      1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return { w: c.width, h: c.height, px: [...px] };
+    // a grid across the frame: any one pixel may fairly be a dark rifle
+    const px = new Uint8Array(4), seen = new Set();
+    let lit = 0;
+    for (let i = 1; i < 8; i++) for (let j = 1; j < 6; j++) {
+      gl.readPixels(Math.floor(gl.drawingBufferWidth * i / 8), Math.floor(gl.drawingBufferHeight * j / 6), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      seen.add(px.join()); if (Math.max(px[0], px[1], px[2]) > 10) lit++;
+    }
+    return { w: c.width, h: c.height, lit, colours: seen.size };
   });
-  ok('3D scene renders pixels', painted.w > 0 && painted.px.slice(0, 3).some((v) => v > 10), JSON.stringify(painted.px));
+  ok('3D scene renders pixels', painted.w > 0 && painted.lit > 25 && painted.colours > 10, JSON.stringify(painted));
 
   // ---------- touch controls ----------
   ok('touch controls are active on a phone', await page.evaluate(() =>

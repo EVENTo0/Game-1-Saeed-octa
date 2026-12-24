@@ -8,7 +8,7 @@ import { buildWeaponModel } from '../weapons/weaponModels.js';
 
 export const DUO = {
   revive: 3, reviveRange: 2.3, mateBleed: 45, mateHealth: 60,
-  follow: 3.2, leash: 26, lost: 60, regenAfter: 5, regen: 7,
+  follow: 3.2, leash: 15, lost: 60, regenAfter: 5, regen: 7,
   skill: { aim: 0.62, react: 1.1 },
 };
 
@@ -240,7 +240,7 @@ export class Duo {
       this.hop = { from: { ...m.pos }, to: { ...to }, t: 0 };
       return;
     }
-    m.orders = { x: to.x, z: to.z, stop: clear ? keep : 0.5, urgent: rescue, speed: d > 18 ? 10 : rescue || d > 9 ? 8 : d > 5 ? 5.6 : 3.6 };
+    m.orders = { x: to.x, z: to.z, stop: clear ? keep : 0.5, urgent: rescue, speed: d > 14 ? 10 : rescue ? 8 : d > 2.5 ? Math.max(p.speed * 1.15, 4.2) : 3 };
     // Falling behind: skip ahead once nobody can see it. A rescue cannot wait.
     this.stuck = rescue || d > 13 ? this.stuck + dt : 0;
     if (rescue ? this.stuck > 4 : this.stuck > 2 && !this._onScreen(m.pos)) { this._landBeside(true); this.stuck = 0; }

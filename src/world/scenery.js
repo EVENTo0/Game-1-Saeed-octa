@@ -131,9 +131,9 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
 
   // desert shrubs: a spray of narrow leaves from one root, long outside and short inside
   const sprigs = [];
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 12; i++) {
     const len = 0.62 + (i % 4) * 0.13;
-    const leaf = new THREE.ConeGeometry(0.06, len, 3);
+    const leaf = new THREE.ConeGeometry(0.06, len, 3, 1, true);
     leaf.scale(1, 1, 0.45);
     leaf.translate(0, len / 2, 0);
     leaf.rotateZ(0.25 + (i % 4) * 0.3);

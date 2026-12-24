@@ -15,6 +15,8 @@ export const BODY = {
   shoulderX: 0.255, shoulderY: 0.565, upperArm: 0.28, foreArm: 0.28,
 };
 
+/** Vertex colours are stored at 0.74 so the glow surface can go above 1; the material multiplies it back. */
+const TINT = new THREE.Color(1 / 0.74, 1 / 0.74, 1 / 0.74);
 let shared = null;
 /** One material per surface, shared by every character on the map. */
 function materials(textures) {
@@ -31,9 +33,9 @@ function materials(textures) {
     return m;
   };
   shared = {
-    hard: rim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.14, normalMap: textures?.armour?.normalMap ?? null }), 0.62),
-    soft: rim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, normalMap: textures?.cloth?.normalMap ?? null }), 0.4),
-    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    hard: rim(new THREE.MeshStandardMaterial({ vertexColors: true, color: TINT, roughness: 0.46, metalness: 0.14, normalMap: textures?.armour?.normalMap ?? null }), 0.62),
+    soft: rim(new THREE.MeshStandardMaterial({ vertexColors: true, color: TINT, roughness: 0.92, metalness: 0, normalMap: textures?.cloth?.normalMap ?? null }), 0.4),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true, color: TINT }),
   };
   return shared;
 }
@@ -43,8 +45,9 @@ export function disposeHumanoidMaterials() {
 }
 
 // ---------------------------------------------------------------- shapes
-/** Bevelled box; the corner radius follows the smallest side. */
-const slab = (w, h, d) => new RoundedBoxGeometry(w, h, d, 2, Math.min(0.045, Math.min(w, h, d) * 0.34));
+/** Bevelled box; the corner radius follows the smallest side. `bevel` is 2 for the hero, 1 for the crowd. */
+let bevel = 1;
+const slab = (w, h, d) => new RoundedBoxGeometry(w, h, d, bevel, Math.min(0.045, Math.min(w, h, d) * 0.34));
 const ball = (r, seg = 12) => new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7));
 const tube = (r0, r1, len, seg = 12) => new THREE.CylinderGeometry(r0, r1, len, seg);
 /** A limb hanging down -Y from its joint: [[y, radius], ...] from top to bottom. */
@@ -59,6 +62,7 @@ const RUBBER = 0x25232d, SKIN = 0xb07a4e;
  */
 export function buildHumanoid(o) {
   const { primary, accent, cloth, gold, visor } = o;
+  bevel = o.head === 'falcon' ? 2 : 1;
   const root = new THREE.Group();
   const node = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
   const B = BODY;
@@ -186,23 +190,25 @@ export function buildHumanoid(o) {
     if (!list.length) continue;
     const geos = list.map(({ g, color, bone }) => {
       const n = g.attributes.position.count, N = g.attributes.normal;
-      const col = new Float32Array(n * 3), idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
+      const col = new Uint16Array(n * 4), idx = new Uint8Array(n * 4), w = new Uint8Array(n * 4);   // compact: ten bodies share the phone's memory
       const b = bones.indexOf(bone);
       c.set(color);
       for (let i = 0; i < n; i++) {
         // cheap occlusion: undersides are darker, whatever the light does
         const k = surface === 'glow' ? 1.35 : 0.72 + 0.28 * Math.min(1, Math.max(0, N.getY(i) * 0.7 + 0.75));
-        col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
-        idx[i * 4] = b; w[i * 4] = 1;
+        const u = (v) => Math.round(Math.min(1, v * k * 0.74) * 65535);   // glow runs past 1, see the material tint
+        col[i * 4] = u(c.r); col[i * 4 + 1] = u(c.g); col[i * 4 + 2] = u(c.b); col[i * 4 + 3] = 65535;
+        idx[i * 4] = b; w[i * 4] = 255;
       }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
       g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
-      g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
       g.applyMatrix4(bone.matrixWorld);
       return g;
     });
     const merged = mergeGeometries(geos, false);
     geos.forEach((g) => g.dispose());
+    list.length = 0;                 // the closures below would otherwise keep every loose part in memory
     const mesh = new THREE.SkinnedMesh(merged, mats[surface]);
     mesh.castShadow = surface !== 'glow';
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7);   // any pose fits

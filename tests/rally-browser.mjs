@@ -89,7 +89,7 @@ try{
  await p.waitForSelector('#perf-dialog[open]');
  assert.ok((await p.textContent('#perf-race')).includes('FPS'));
  assert.ok(!(await p.textContent('#perf-match')).includes('FPS'));
- await p.evaluate(()=>{navigator.clipboard.writeText=async t=>{globalThis.copied=t}});
+ await p.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{globalThis.copied=t}}})});
  await tap('perf-export');await p.waitForFunction(()=>globalThis.copied);
  const report=JSON.parse(await p.evaluate(()=>globalThis.copied));
  assert.equal(report.match.samples,0);
