@@ -22,6 +22,8 @@ import { traceShot, spreadDir } from '../combat/hitscan.js';
 import { computeAimAssist, viewFromPlayer } from '../combat/aimAssist.js';
 import { Duo, bodyAngle } from '../octa/duo.js';
 import { LEVELS } from './levels.js';
+import { Range } from '../octa/range.js';
+import { Sandstorm, buildStormView, STORM } from '../world/storm.js';
 import { fighterTarget } from '../combat/hitZones.js';
 import { recoilKick } from '../weapons/weapons.js';
 import { shoulderPoint, crosshairPoint, convergedDir } from '../combat/aimRay.js';
@@ -117,6 +119,9 @@ export class Game {
     this._resTimer = 0;
     this.octaRun = new OctaRuntime(this);
     this.duo = new Duo(this);
+    this.range = new Range(this);
+    this.storm = new Sandstorm();
+    this.stormView = buildStormView(this.scene);
     this.level = LEVELS.normal;
     this.weather = 'auto';      // Settings: auto | dusk | night | day
   }
@@ -349,7 +354,8 @@ export class Game {
     this.setAtmosphere(nextAtmosphere(this.weather, this._lastSky, this.rng));
     this._lastSky = this.atmosphere;
     const clash = opts.mode === 'clash';
-    if (clash) opts = { ...opts, ground: true, drop: null };
+    const range = opts.mode === 'range';
+    if (clash || range) opts = { ...opts, ground: true, drop: null };
     this.cinematic = null;
     this.timeScale = 1;
     this._orbit = undefined;
@@ -458,7 +464,10 @@ export class Game {
     this.bots.forEach((b) => { b.skill = this.level.skill; });
     this.octaRun.start({ power: opts.power, clash });
     this.duo.start(opts.mode === 'duo');
-    this.stats.mode = clash ? 'clash' : this.duo.active ? 'duo' : 'fall';
+    this.range.start(range);
+    if (range) this.octaRun.starfall.reset(Infinity);
+    this.storm.reset(!clash && !range && !opts.signal, this.rng);
+    this.stats.mode = range ? 'range' : clash ? 'clash' : this.duo.active ? 'duo' : 'fall';
     if (clash) this.quest = { state: 'done' };        // no errands in the arena
     this.state = MatchState.PLAYING;
     if(opts.signal)this._spreadBotsFrom(this.player.pos,0);
@@ -919,15 +928,21 @@ export class Game {
       rivals: this.duo.rivals(this.bots),
       onShootBot: (bot, rival, accurate, dist) => this._botShootBot(bot, rival, accurate, dist),
     };
+    if (this.range.active) this.range.update(dt);
+    const gust = this.storm.update(this.matchTime);
+    if (gust === 'warn') { this.hud.banner(this.i18n.t('stormTitle'), this.i18n.t('stormSub')); this.audio.zoneWarn(); haptics.zone(); this.events.emit('storm:warn'); }
+    else if (gust === 'over') this.hud.toast(this.i18n.t('stormOver'));
+    this.audio.wind(this.storm.k);
     for (const bot of this.bots) {
       const wasAlive = bot.alive;
-      if (!this.freezeBots) bot.update(dt, botCtx);   // QA switch, never set in play
+      bot.sight = this.storm.sight;
+      if (!this.freezeBots && !this.range.active) bot.update(dt, botCtx);   // QA switch, never set in play
       bot.visibleToPlayer = bot.alive && this._playerCanSee(bot);
       if (wasAlive && !bot.alive) this._onBotDeath(bot, 'zone');
     }
 
     // --- rival grenades ---
-    if (!this.freezeBots && this.matchTime - this._landedAt > CONFIG.match.spawnGrace + 6) {
+    if (!this.freezeBots && !this.range.active && this.matchTime - this._landedAt > CONFIG.match.spawnGrace + 6) {
       for (const bot of this.bots) {
         if (!bot.alive || !bot.grenades) continue;
         bot.grenadeCd -= dt;
@@ -941,7 +956,7 @@ export class Game {
     for (const b of this.buggies) if (b !== p.vehicle && Math.abs(b.speed) > 0) b.update(dt, { throttle: 0, steer: 0 }, this.colliders);
 
     // --- supply drop ---
-    const ev = this.octaRun.clash ? null : this.airdrop.update(dt, this.matchTime, this.zone, this.colliders, this.rng);
+    const ev = this.octaRun.clash || this.range.active ? null : this.airdrop.update(dt, this.matchTime, this.zone, this.colliders, this.rng);
     if (ev === 'incoming') {
       this.hud.banner(this.i18n.t('airdropIncoming'), this.i18n.t('airdropSub'));
       this.audio.zoneWarn();
@@ -1008,7 +1023,7 @@ export class Game {
       const clash = this.octaRun.clash;
       if (clash?.over) { if (clash.place === 1) this._win(); else { this.killer = null; this._lose(true); } }
       else if (!this.player.alive) this._lose();
-      else if (this.aliveBots === 0 && !clash) this._win();
+      else if (this.aliveBots === 0 && !clash && !this.range.active) this._win();
     }
 
     this._updateVisualsOnly(dt);
@@ -1078,6 +1093,15 @@ export class Game {
     const fk = this.fogScale ?? 1;
     this.scene.fog.near = q.fogNear * fk + lift * 1.2;
     this.scene.fog.far = q.fogFar * fk + lift * 2.4;
+    // the storm closes the fog in and paints it sand
+    const gale = this.state === MatchState.IDLE ? 0 : this.storm.k * (p.inPlane || p.dropping ? 0 : 1);
+    this.stormView.update(gale, this.time, this.cam.camera, this.sky.horizonColor());
+    if (gale > 0) {
+      this.scene.fog.near += (STORM.near - this.scene.fog.near) * gale;
+      this.scene.fog.far += (STORM.far - this.scene.fog.far) * gale;
+      this.scene.fog.color.copy(this.sky.horizonColor()).lerp(this.stormView.color(), gale);
+    } else if (this._gale > 0) this.scene.fog.color.copy(this.sky.horizonColor());
+    this._gale = gale;
     const chute = this.parachute.root;
     chute.visible = p.dropping && p.chute;
     if (chute.visible) {
@@ -1393,6 +1417,9 @@ export class Game {
   /** Start of the ray through the middle of the screen. */
   aimOrigin() { return shoulderPoint(this.player, this.cam.shoulder, this.cam.eyeMode); }
 
+  /** Metres from Saeed to whatever is under the crosshair. */
+  aimDistance() { return Math.round(crosshairPoint(this.aimOrigin(), this.player.aimDir(), this.colliders, this._targets()).distance); }
+
   /** Turn Saeed so the crosshair sits on a world point (tests and previews). */
   aimAt(point) {
     const p = this.player;
@@ -1477,7 +1504,7 @@ export class Game {
     const i = this.bots.indexOf(bot);
     const bv = this.botViews[i];
     if (bv) bv.anim.play(AnimState.DEATH);
-    if (!this.octaRun.clash) {
+    if (!this.octaRun.clash && !this.range.active) {
       const made = this.loot.dropFrom(bot.weapon.id, bot.pos.x, bot.pos.z, this.rng);
       this._groundLoot(made);
       this.lootView.sync(this.loot.items);
@@ -1692,6 +1719,7 @@ export class Game {
     this.sky?.dispose();
     Object.values(this.envMaps).forEach((t) => t.dispose());
     this.octaRun.dispose();
+    this.stormView.dispose();
     this.effects.dispose();
     this.lootView.dispose();
     this.world.dispose();

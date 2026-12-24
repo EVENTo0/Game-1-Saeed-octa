@@ -48,6 +48,9 @@ export class Bot {
     this.weapon = new WeaponInstance(this.weapon.id);
     this.lastKnown = null;
     this.orders = null;
+    this.sight = 1;            // a sandstorm shortens it
+    this.kits = 1;             // one bandage a match
+    this.mending = 0;
     this.rival = null;
     this.scanIn = 0;
     // Like a real player: loot the landing spot first, then rotate to the zone.
@@ -65,7 +68,7 @@ export class Bot {
   canSee(targetChest, colliders, concealed = false) {
     const dx = targetChest.x - this.pos.x, dz = targetChest.z - this.pos.z;
     const d = Math.hypot(dx, dz);
-    if (d > CONFIG.bots.viewRange) return false;
+    if (d > CONFIG.bots.viewRange * this.sight) return false;
     // crouched in a bush you are only spotted from close up
     if (concealed && d > CONFIG.bots.concealedRange) return false;
     // Outside close range the bot only notices what is in front of it; up close
@@ -178,6 +181,14 @@ export class Bot {
         if (this.retargetIn <= 0) this.pickWanderTarget(zone);
       }
     }
+
+    // Hurt, and nobody has been in sight for a moment: stop and patch up, as a
+    // person would. Being found interrupts it.
+    if (!sees && !safe && !this.orders && this.kits > 0 && this.health.ratio < 0.5 && this.lostTimer > 2) {
+      this.mending += dt;
+      this.target = { x: this.pos.x, z: this.pos.z };
+      if (this.mending >= 3) { this.kits -= 1; this.mending = 0; this.health.heal(45); }
+    } else this.mending = 0;
 
     // --- steering ---
     const dx = this.target.x - this.pos.x, dz = this.target.z - this.pos.z;

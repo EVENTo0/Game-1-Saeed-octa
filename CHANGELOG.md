@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0 · Through the Storm
+
+- **Training range.** A fourth mode: five targets at 9, 18, 30, 45 and 62 m, two
+  of them walking, every gun on the ground, endless ammunition and nobody
+  shooting back. The HUD shows the distance under the crosshair and head shots
+  over hits. It does not touch the record.
+- **Ranks.** Sand, copper, silver, gold, pearl and Octa. Points follow placement
+  and eliminations, gains follow the difficulty, and a rank once reached is
+  never lost. Shown in the lobby and on the results.
+- **Sandstorm.** About six matches in ten in The Fall and Duo. A warning, then
+  38 seconds in which nobody, rivals included, sees much past 35 m.
+- **Rivals bandage themselves.** Hurt and out of sight for a moment, a rival
+  stops and heals, once a match. Finish the fight or lose the advantage.
+- **Quieter HUD.** The errand chip shrinks to an icon and a distance after the
+  first moments.
+- **Tests.** 10 new unit tests (265 in all) and a 9-check browser suite
+  (`npm run smoke:season13`).
+
 ## 1.2.0 · Every Shot Counts
 
 - **Head shots.** A rival used to be one 1.2 m wide ball around the chest, so

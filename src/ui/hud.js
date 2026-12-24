@@ -311,6 +311,7 @@ export class HUD {
         const outside = Math.hypot(qt.x-game.zone.center.x, qt.z-game.zone.center.z) > game.zone.radius;
         qc.querySelector('.q-ico').textContent = qt.kind === 'signal' ? '◆' : '☕';
         qc.classList.toggle('quest-outside', outside);
+        qc.classList.toggle('brief', game.matchTime > 25);       // said once; then just icon and distance
         document.getElementById('quest-warning').hidden = !outside;
         document.getElementById('quest-text').textContent = qt.kind==='signal'?t('signal')+' '+(game.signalIndex+1)+'/3':t(qt.kind === 'dallah' ? 'questFind' : 'questReturn');
         document.getElementById('quest-dist').textContent = `${Math.round(Math.hypot(qt.x - p.pos.x, qt.z - p.pos.z))}m`;
@@ -378,6 +379,14 @@ export class HUD {
       if (!outside) this.el.zoneLabel.textContent = t('raceTime');
       this.el.zoneTimer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       this.el.zoneChip.classList.toggle('warn', outside || s <= 20);
+    }
+    const range = !!game.range?.active;
+    this.el.hud.classList.toggle('range', range);
+    if (range) {
+      this.el.zoneLabel.textContent = t('rangeDist');
+      this.el.zoneTimer.textContent = `${game.aimDistance()}m`;
+      document.querySelector('#enemy-chip .chip-label').textContent = t('rangeHeads');
+      this.el.enemies.textContent = `${game.stats.headshots}/${game.stats.hits}`;
     }
     this.el.zoneWarning.textContent = outside ? t('zoneOutside') : t('zoneClosing');
     this.el.zoneWarning.classList.toggle('hidden', !(shrinking || outside));

@@ -1,3 +1,4 @@
+import { rankOf } from './meta/rank.js';
 import { LEVELS } from './core/levels.js';
 import {bindPerformancePanel} from './ui/performance.js';
 import {SessionPerformance} from './meta/frameMeter.js';
@@ -261,6 +262,9 @@ function renderLobby() {
   $('lv-record').textContent = d.matches
     ? `${i18n.t('record')} #${d.bestPlacement || '-'} · ${d.wins} ${i18n.t('wins')}`
     : '';
+  const rk = rankOf(d.rank ?? 0);
+  $('lv-rank').textContent = `◆ ${i18n.t(`rank_${rk.id}`)} · ${d.rank ?? 0}`;
+  $('lv-rank').style.color = rk.color;
   $('app-version').textContent = `v${__APP_VERSION__}`;
   renderMode();
   if (recoveredFromCrash) {
@@ -293,10 +297,11 @@ function renderLobby() {
 function renderMode() {
   const clash = prefs.mode === 'clash';
   for (const b of $('mode-pick').children) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
-  $('mode-sub').textContent = i18n.t({ clash: 'modeClashSub', duo: 'modeDuoSub' }[prefs.mode] ?? 'modeSolo');
+  $('mode-sub').textContent = i18n.t({ clash: 'modeClashSub', duo: 'modeDuoSub', range: 'modeRangeSub' }[prefs.mode] ?? 'modeSolo');
   $('clash-card').hidden = !clash;
   $('duo-card').hidden = prefs.mode !== 'duo';
-  $('drop-card').hidden = clash;
+  $('drop-card').hidden = clash || prefs.mode === 'range';
+  $('range-card').hidden = prefs.mode !== 'range';
   for (const b of document.querySelectorAll('#power-pick [data-power]')) {
     b.setAttribute('aria-pressed', String(b.dataset.power === prefs.power));
     b.setAttribute('aria-label', i18n.t(`pw_${b.dataset.power}`));
@@ -307,7 +312,7 @@ $('mode-pick').addEventListener('click', (e) => {
   const m = e.target.closest('[data-mode]')?.dataset.mode;
   if (!m) return;
   settings.set('mode', m);
-  if (m === 'clash') chooseDrop(null);
+  if (m === 'clash' || m === 'range') chooseDrop(null);
   audio.pickup(); renderMode();
 });
 $('power-pick').addEventListener('click', (e) => {
@@ -447,6 +452,7 @@ function startMatch() {
   const mode = signalRun || (coffee && prefs.mode === 'clash') ? 'fall' : prefs.mode;
   const power = prefs.power;
   game.startMatch(signalRun?{drop:{x:-158,z:-166},ground:true,signal:true,coffee:true,power}:{ drop: dropPoint, route: game.route, coffee, mode, power });
+  if (mode === 'range') hud.titleCard(i18n.t('rangeTitle'), i18n.t('modeRangeSub'));
   if (mode === 'clash') hud.titleCard(i18n.t('clashTitle'), i18n.t('modeClashSub'));
   coach.start();
   setPlaying(true);
@@ -475,7 +481,7 @@ function renderResults(prefix, sum) {
   if(!clash && sum.placement>0 && sum.placement<=3)stamp('survivor');
   $('call33').hidden=true;
   const t = (k) => i18n.t(k);
-  const res = profile.recordMatch(sum);
+  const res = profile.recordMatch({ ...sum, level: prefs.level });
   $(`${prefix}-place`).innerHTML = `#${sum.placement}<small> / ${CONFIG.bots.count + 1}</small>`;
   const stats = [
     ['kills', String(sum.kills)],
@@ -504,6 +510,9 @@ function renderResults(prefix, sum) {
   const bar = document.createElement('div'); bar.className = 'level-bar';
   const fill = document.createElement('div'); fill.className = 'xp-fill';
   bar.append(fill); lvl.append(lab, bar); xb.append(lvl);
+  const rr = document.createElement('div'); rr.className = 'rank-row'; rr.style.color = res.rank.rank.color;
+  rr.textContent = `◆ ${t(`rank_${res.rank.rank.id}`)} · ${res.rank.points} (${res.rank.delta >= 0 ? '+' : ''}${res.rank.delta})${res.rank.promoted ? ` · ${t('promoted')}` : ''}`;
+  xb.append(rr);
   const seals=document.createElement('small');seals.className='result33';seals.textContent=tr('أختام الموسم','Season stamps')+' ◆ '+season.count+'/6';xb.append(seals);
   const startPct = res.leveledUp ? 0 : (res.before.into / res.before.need) * 100;
   fill.style.width = `${startPct}%`;

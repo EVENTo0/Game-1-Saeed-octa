@@ -51,6 +51,17 @@ export class AudioSystem {
     src.connect(lp).connect(this._env(0.34 * k, 0.004, 0.08)).connect(this._out);
     src.start();
   }
+  /** Sandstorm: one looping wind bed, faded by `k`. */
+  wind(k) {
+    if (!this.enabled || !this.ctx || (!this._wind && k <= 0)) return;
+    if (!this._wind) {
+      const len = this.ctx.sampleRate * 3, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0, v = 0; i < len; i++) { v = v * 0.985 + (Math.random() * 2 - 1) * 0.06; d[i] = v * Math.min(1, i / 4000, (len - i) / 4000); }
+      const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = buf; src.loop = true; g.gain.value = 0;
+      src.connect(g).connect(this.master); src.start(); this._wind = g;
+    }
+    this._wind.gain.value = k * 0.75;
+  }
   /** The reward for a head shot: a clean, high ring. */
   headshot() { this._blip(1760, 0.16, 'triangle', 0.22); this._blip(2637, 0.22, 'sine', 0.12); }
   upgrade() { [523, 784, 1047].forEach((f, i) => setTimeout(() => this._blip(f, 0.16, 'triangle', 0.2), i * 65)); }

@@ -161,13 +161,14 @@
       <div class="level-badge"><small data-i18n="level">المستوى</small><b id="lv-num">1</b></div>
       <div class="level-info">
         <div class="level-bar"><div id="lv-fill"></div></div>
-        <div class="level-meta"><span id="lv-xp">0 / 300 XP</span><span id="lv-record"></span></div>
+        <div class="level-meta"><span id="lv-xp">0 / 300 XP</span><span id="lv-record"></span><span id="lv-rank"></span></div>
       </div>
     </div>
     <div class="mode-pick" id="mode-pick" role="group">
       <button type="button" data-mode="fall" data-i18n="modeFall">السقوط</button>
       <button type="button" data-mode="duo" data-i18n="modeDuo">الثنائي</button>
       <button type="button" data-mode="clash" data-i18n="modeClash">المواجهة</button>
+      <button type="button" data-mode="range" data-i18n="modeRange">التدريب</button>
     </div>
     <button class="menu-btn primary play" id="btn-play">
       <span data-i18n="play">ابدأ</span>
@@ -207,6 +208,10 @@
     <section class="side-card" id="duo-card" hidden>
       <h3 data-i18n="duoTitle">الثنائي</h3>
       <p data-i18n="duoRules"></p>
+    </section>
+    <section class="side-card" id="range-card" hidden>
+      <h3 data-i18n="rangeTitle">ميدان التدريب</h3>
+      <p data-i18n="rangeRules"></p>
     </section>
     <section class="side-card" id="drop-card">
       <h3 data-i18n="dropZone">موقع الهبوط</h3>

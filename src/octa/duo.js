@@ -181,6 +181,7 @@ export class Duo {
   update(dt) {
     if (!this.active) return;
     const g = this.game, p = g.player, m = this.mate;
+    m.sight = g.storm.sight;
     if (p.inPlane) return;
     if (!this.landed) {
       if (p.dropping) {

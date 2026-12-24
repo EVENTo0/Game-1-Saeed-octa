@@ -1,3 +1,4 @@
+import { applyRank } from './rank.js';
 import { applyMatch, dayIndex } from './challenges.js';
 
 /**
@@ -66,7 +67,7 @@ export function skinsUnlockedAt(level) {
 
 const DEFAULT_PROFILE = {
   xp: 0, skin: 'classic', matches: 0, wins: 0, kills: 0, bestPlacement: 0, tutorialDone: false,
-  storySeen: false, challenges: null,
+  storySeen: false, challenges: null, rank: 0,
 };
 
 /**
@@ -114,10 +115,12 @@ export class Profile {
     if (stats.mode !== 'clash' && stats.placement > 0 && (this.data.bestPlacement === 0 || stats.placement < this.data.bestPlacement)) {
       this.data.bestPlacement = stats.placement;
     }
+    const rank = applyRank(this.data.rank ?? 0, stats, stats.level);
+    this.data.rank = rank.points;
     const after = levelFromXp(this.data.xp);
     const newSkins = SKINS.filter((k) => k.level > before.level && k.level <= after.level);
     this.save();
-    return { reward, before, after, leveledUp: after.level > before.level, newSkins, challenges: ch.completed };
+    return { reward, before, after, leveledUp: after.level > before.level, newSkins, rank, challenges: ch.completed };
   }
   completeTutorial() { this.data.tutorialDone = true; this.save(); }
   save() {

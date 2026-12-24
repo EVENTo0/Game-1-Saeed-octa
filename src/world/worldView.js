@@ -20,7 +20,7 @@ const C = {
   palmTrunk: 0x6b4a2f,
   palmLeaf: 0x3f7a3a,
   roof: 0xb08f66,
-  plaster: 0xe2d6c0,
+  plaster: 0xcabda4,
   stone: 0xb59c78,
   metal: 0x7d8790,
   barn: 0x8e3b2c,

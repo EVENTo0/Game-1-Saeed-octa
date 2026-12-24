@@ -31,7 +31,7 @@ export const SCHEMA = {
   volume: { def: 0.5, min: 0, max: 1, step: 0.05 },
   music: { def: 0.5, min: 0, max: 1, step: 0.05 },
   // match
-  mode: { def: 'fall', options: ['fall', 'duo', 'clash'] },
+  mode: { def: 'fall', options: ['fall', 'duo', 'clash', 'range'] },
   level: { def: 'normal', options: ['easy', 'normal', 'hard'] },
   power: { def: 'pulse', options: ['pulse', 'shield', 'leap'] },
 };
