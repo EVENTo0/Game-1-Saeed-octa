@@ -51,6 +51,7 @@ export function xpForMatch(s) {
   const R = XP_RULES;
   const items = [{ key: 'xpMatch', xp: R.base }];
   if (s.kills > 0) items.push({ key: 'xpKills', xp: s.kills * R.perKill });
+  if (s.guardian > 0) items.push({ key: 'xpGuardian', xp: 150 });
   if (s.headKills > 0) items.push({ key: 'xpHeads', xp: s.headKills * 15 });
   const dmg = Math.round(Math.max(0, s.damage) * R.perDamage);
   if (dmg > 0) items.push({ key: 'xpDamage', xp: dmg });

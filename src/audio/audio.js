@@ -62,6 +62,8 @@ export class AudioSystem {
     }
     this._wind.gain.value = k * 0.75;
   }
+  /** Stone grinding on stone. */
+  roar(distance = 0) { const k = Math.max(0.1, 1 - distance / 80); this._sweep(95, 42, 0.9, 'sawtooth', 0.3 * k); this._sweep(140, 60, 0.7, 'triangle', 0.25 * k); }
   /** The reward for a head shot: a clean, high ring. */
   headshot() { this._blip(1760, 0.16, 'triangle', 0.22); this._blip(2637, 0.22, 'sine', 0.12); }
   upgrade() { [523, 784, 1047].forEach((f, i) => setTimeout(() => this._blip(f, 0.16, 'triangle', 0.2), i * 65)); }

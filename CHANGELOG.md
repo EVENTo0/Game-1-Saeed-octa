@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.0 · The Sand Guardian
+
+- **A giant in the desert.** About a minute into The Fall and Duo a stone giant
+  appears inside the zone, asleep on a hoard under a beam of light. Wake it by
+  coming close or by shooting. It slams the ground and throws boulders, and a
+  red ring shows where and when each blow lands. Jump to clear the slam. Its
+  glowing heart takes four times what the stone does, and more while it
+  recovers from a blow. It goes for rivals too.
+- **Worth the risk.** It leaves two level III guns, a level II marksman rifle,
+  armour, a med kit and a grenade, and raises OCTA's power for the one who
+  fought it. XP and a daily challenge as well.
+- **Sharper on phones.** The render scale starts higher (1.4, was 1.25; 1.75 on
+  High, now with smoothed edges) and steps down by itself when that costs
+  frames.
+- **Tests.** 7 new unit tests (272 in all) and a 9-check browser suite
+  (`npm run smoke:guardian`).
+
 ## 1.3.0 · Through the Storm
 
 - **Training range.** A fourth mode: five targets at 9, 18, 30, 45 and 62 m, two

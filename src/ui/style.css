@@ -1106,3 +1106,10 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 .rank-row{font-weight:800;font-size:13px;padding-top:3px}
 #hud.range :is(#kills-chip,#quest-chip){display:none}
 #quest-chip.brief #quest-text{display:none}
+
+/* ---------- 1.4: the Sand Guardian ---------- */
+#boss{position:absolute;top:calc(var(--hud-pad) + 64px);left:50%;transform:translateX(-50%);width:min(290px,36vw);text-align:center;color:#ffe2c4;font-weight:800;font-size:13px;line-height:1.5;pointer-events:none;text-shadow:0 1px 3px #000}
+#boss>div{height:7px;border-radius:4px;background:rgba(0,0,0,.5);border:1px solid #ffffff30;overflow:hidden;direction:ltr}
+#boss i{display:block;height:100%;background:linear-gradient(90deg,#ff7a3c,#ffc36b);transition:width .15s}
+#boss.open>div{border-color:#ffe27a;box-shadow:0 0 9px #ffe27a}
+#hud.bossfight #quest-chip,#hud.bossfight #coach-hint{visibility:hidden}

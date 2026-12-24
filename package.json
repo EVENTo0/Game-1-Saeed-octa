@@ -1,6 +1,6 @@
 {
   "name": "octafall",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "OCTAFALL — هبوط أوكتا · EVENTO",
   "directories": {
     "test": "tests"
@@ -18,12 +18,13 @@
     "balance": "node tests/balance.mjs",
     "preview:report": "node tests/preview.mjs && node tests/previewReport.mjs",
     "smoke:touch": "node tests/rally-touch.mjs",
-    "verify:game": "npm test && npm run build && npm run build:single && npm run smoke:octafall && npm run smoke:duo && npm run smoke:gunplay && npm run smoke:season13 && npm run smoke:tower && npm run smoke:oasis && npm run smoke:rally && npm run smoke:touch && npm run smoke",
+    "verify:game": "npm test && npm run build && npm run build:single && npm run smoke:octafall && npm run smoke:duo && npm run smoke:gunplay && npm run smoke:season13 && npm run smoke:guardian && npm run smoke:tower && npm run smoke:oasis && npm run smoke:rally && npm run smoke:touch && npm run smoke",
     "smoke:tower": "node tests/tower.mjs",
     "smoke:octafall": "node tests/octafall-browser.mjs",
     "smoke:duo": "node tests/duo-browser.mjs",
     "smoke:gunplay": "node tests/gunplay-browser.mjs",
-    "smoke:season13": "node tests/season13-browser.mjs"
+    "smoke:season13": "node tests/season13-browser.mjs",
+    "smoke:guardian": "node tests/guardian-browser.mjs"
   },
   "repository": {
     "type": "git",

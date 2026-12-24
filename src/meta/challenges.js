@@ -17,6 +17,7 @@ export const CHALLENGES = [
   { id: 'stars', stat: 'stars', goal: 3, xp: 170 },
   { id: 'powers', stat: 'powers', goal: 5, xp: 120 },
   { id: 'heads', stat: 'headKills', goal: 3, xp: 170 },
+  { id: 'guardian', stat: 'guardian', goal: 1, xp: 260 },
   { id: 'upgrades', stat: 'upgrades', goal: 2, xp: 130 },
 ];
 
@@ -57,6 +58,7 @@ export function matchStats(sum) {
     stars: sum.stars ?? 0,
     powers: sum.powers ?? 0,
     headKills: sum.headKills ?? 0,
+    guardian: sum.guardian ?? 0,
     upgrades: sum.upgrades ?? 0,
   };
 }

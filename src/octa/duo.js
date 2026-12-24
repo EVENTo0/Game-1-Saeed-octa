@@ -206,7 +206,7 @@ export class Duo {
       if (this.hop) this._hop(dt);
       else {
         m.update(dt, {
-          player: null, colliders: g.colliders, zone: g.zone, time: g.time, rivals: g.bots,
+          player: null, colliders: g.colliders, zone: g.zone, time: g.time, rivals: g.guardian.awake ? [...g.bots, g.guardian] : g.bots,
           onShootBot: (bot, rival, accurate, dist) => g._botShootBot(bot, rival, accurate, dist),
         });
         if (!m.alive) this.mateDown(null);

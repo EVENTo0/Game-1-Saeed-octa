@@ -93,6 +93,16 @@ export class EffectsSystem {
       this.impact({ x: point.x + Math.cos(a) * radius * 0.35, y: point.y + 0.3 + Math.random() * 1.2, z: point.z + Math.sin(a) * radius * 0.35 }, false);
     }
   }
+  /** Something very heavy hits the ground: a ring of sand rolls outward. */
+  quake(point, radius) {
+    const n = this.dust.length;
+    this.dust.forEach((d, i) => {
+      const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      d.mesh.position.set(point.x + c * radius * 0.35, 0.5, point.z + s * radius * 0.35);
+      d.out = { x: c * radius * 1.3, z: s * radius * 1.3 }; d.big = 3.4; d.life = 0.62; d.mesh.visible = true;
+    });
+    for (let i = 0; i < 8; i++) { const a = i * 0.785; const e = this._take(this.impacts); e.mesh.position.set(point.x + Math.cos(a) * 1.2, 0.4 + Math.random(), point.z + Math.sin(a) * 1.2); e.mesh.material = this.impactMat; e.mesh.scale.setScalar(1.4); e.mesh.visible = true; e.life = 0.2; }
+  }
   _take(arr) {
     for (const e of arr) if (e.life <= 0) return e;
     return arr[0];
@@ -117,7 +127,7 @@ export class EffectsSystem {
     if (isFlesh) return;
     const d = this._take(this.dust);           // sand and plaster kicked off the surface
     d.mesh.position.set(point.x, point.y + 0.05, point.z);
-    d.mesh.scale.setScalar(0.25); d.mesh.visible = true; d.life = 0.5;
+    d.mesh.scale.setScalar(0.25); d.mesh.visible = true; d.life = 0.5; d.big = 1; d.out = null;
   }
   muzzleFlash(worldPos, scale = 1) {
     const e = this._take(this.flashes);
@@ -143,8 +153,9 @@ export class EffectsSystem {
       e.life -= dt;
       if (e.life <= 0) { e.mesh.visible = false; continue; }
       e.mesh.position.y += dt * 0.7;
-      e.mesh.scale.setScalar(0.25 + (0.5 - e.life) * 1.7);
-      e.mesh.material.opacity = e.life * 1.6;
+      e.mesh.scale.setScalar((0.25 + (0.5 - Math.min(0.5, e.life)) * 1.7) * e.big);
+      if (e.out) { e.mesh.position.x += e.out.x * dt; e.mesh.position.z += e.out.z * dt; }
+      e.mesh.material.opacity = Math.min(0.85, e.life * 1.6);
     }
     for (const e of this.blasts) {
       if (e.life <= 0) continue;

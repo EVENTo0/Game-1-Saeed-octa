@@ -22,6 +22,8 @@ import { traceShot, spreadDir } from '../combat/hitscan.js';
 import { computeAimAssist, viewFromPlayer } from '../combat/aimAssist.js';
 import { Duo, bodyAngle } from '../octa/duo.js';
 import { LEVELS } from './levels.js';
+import { Guardian, GUARD } from '../octa/guardian.js';
+import { buildGuardianView } from '../octa/guardianView.js';
 import { Range } from '../octa/range.js';
 import { Sandstorm, buildStormView, STORM } from '../world/storm.js';
 import { fighterTarget } from '../combat/hitZones.js';
@@ -120,6 +122,8 @@ export class Game {
     this.octaRun = new OctaRuntime(this);
     this.duo = new Duo(this);
     this.range = new Range(this);
+    this.guardian = new Guardian();
+    this.guardianView = buildGuardianView(this.scene);
     this.storm = new Sandstorm();
     this.stormView = buildStormView(this.scene);
     this.level = LEVELS.normal;
@@ -130,7 +134,7 @@ export class Game {
     return {
       shots: 0, hits: 0, damage: 0, kills: 0, placement: 0, time: 0, won: false, killer: null,
       coffee: false, grenadeKills: 0, driven: 0, airdrops: 0,
-      powers: 0, stars: 0, revives: 0, headshots: 0, headKills: 0, upgrades: 0, mode: 'fall',
+      powers: 0, stars: 0, revives: 0, headshots: 0, headKills: 0, guardian: 0, upgrades: 0, mode: 'fall',
     };
   }
 
@@ -142,13 +146,14 @@ export class Game {
    */
   _pixelCap(quality) {
     const q = QUALITY[quality] ?? QUALITY.med;
-    return Math.min(window.devicePixelRatio || 1, this.mobile ? Math.min(q.pixelRatio, 1.25) : q.pixelRatio);
+    // phones start sharper than they used to; adaptResolution steps down when that costs frames
+    return Math.min(window.devicePixelRatio || 1, this.mobile ? { low: 1, med: 1.4, high: 1.75 }[quality] ?? 1.4 : q.pixelRatio);
   }
 
   _initRenderer() {
     const q = QUALITY[this.quality] ?? QUALITY.med;
     this.renderer = new THREE.WebGLRenderer({
-      canvas: this.canvas, antialias: this.quality !== 'low' && !this.mobile, powerPreference: 'high-performance',
+      canvas: this.canvas, antialias: this.mobile ? this.quality === 'high' : this.quality !== 'low', powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(this._pixelCap(this.quality));
     // A phone can drop the GL context under memory pressure or when the tab is
@@ -466,6 +471,8 @@ export class Game {
     this.duo.start(opts.mode === 'duo');
     this.range.start(range);
     if (range) this.octaRun.starfall.reset(Infinity);
+    this.guardian.reset();
+    this._guardAt = clash || range || opts.signal ? Infinity : GUARD.at;
     this.storm.reset(!clash && !range && !opts.signal, this.rng);
     this.stats.mode = range ? 'range' : clash ? 'clash' : this.duo.active ? 'duo' : 'fall';
     if (clash) this.quest = { state: 'done' };        // no errands in the arena
@@ -631,6 +638,10 @@ export class Game {
         haptics.hitTaken();
         if (!p.alive) { this.killer = ownerBot; this._deathCause = 'deathGrenade'; this._lose(); }
       }
+    }
+    if (this.guardian.alive) {
+      const n = blastDamage(Math.max(0, Math.hypot(this.guardian.pos.x - pos.x, this.guardian.pos.z - pos.z) - GUARD.radius), cfg) * power;
+      if (n > 0) this._hitGuardian(n, 'blast', this.guardian.chest, owner === 'player');
     }
     for (const b of this.buggies) {
       if (b.destroyed) continue;
@@ -929,6 +940,7 @@ export class Game {
       onShootBot: (bot, rival, accurate, dist) => this._botShootBot(bot, rival, accurate, dist),
     };
     if (this.range.active) this.range.update(dt);
+    this._updateGuardian(dt);
     const gust = this.storm.update(this.matchTime);
     if (gust === 'warn') { this.hud.banner(this.i18n.t('stormTitle'), this.i18n.t('stormSub')); this.audio.zoneWarn(); haptics.zone(); this.events.emit('storm:warn'); }
     else if (gust === 'over') this.hud.toast(this.i18n.t('stormOver'));
@@ -1185,6 +1197,7 @@ export class Game {
     this.sky.mesh.position.copy(this.cam.camera.position);
     this.sky.uniforms.uTime.value = this.time;
     this.octaRun.draw(dt);
+    this.guardianView.update(this.guardian, dt, this.time, !lobby);
     this.duo.draw(dt);
     this.scenery.update(dt, this.cam.camera, this.time);
   }
@@ -1362,6 +1375,7 @@ export class Game {
       this.effects.tracer(muzzle, hit.point);
       if (hit.kind === 'actor') {
         const bot = this.bots.find((b) => b.id === hit.targetId);
+        if (hit.targetId === 'guardian') { this._hitGuardian(hit.damage, hit.zone, hit.point, true); this.effects.impact(hit.point, false); connected = true; continue; }
         if (bot) this._damageBot(bot, hit.damage, hit.point, w.id, hit.zone);
         this.effects.impact(hit.point, true);
         connected = true;
@@ -1384,6 +1398,82 @@ export class Game {
     const k = 1 - Math.exp(-9 * dt), dp = r.pitch * k, dy = r.yaw * k;
     r.pitch -= dp; r.yaw -= dy;
     this.player.pitch -= dp * 0.7; this.player.yaw -= dy * 0.7;
+  }
+
+  // ---------------------------------------------------------------- the Sand Guardian
+  _updateGuardian(dt) {
+    const G = this.guardian, p = this.player;
+    if (G.state === 'absent') {
+      if (this.matchTime < this._guardAt || p.inPlane || p.dropping) return;
+      this._guardAt = Infinity;
+      const c = this.zone.targetCenter ?? this.zone.center, R = Math.max(12, (this.zone.targetRadius ?? this.zone.radius) * 0.6);
+      for (let i = 0; i < 80; i++) {
+        const a = this.rng() * Math.PI * 2, r = R * (0.2 + 0.8 * Math.sqrt(this.rng())), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
+        if (!this.octaRun.isClear(x, z, 4.5) || Math.hypot(x - p.pos.x, z - p.pos.z) < 32) continue;
+        G.appear({ x, z });
+        this.hud.banner(this.i18n.t('guardTitle'), this.i18n.t('guardSub'));
+        this.audio.zoneWarn(); haptics.zone(); this.events.emit('guardian:appear');
+        break;
+      }
+      return;
+    }
+    const mate = this.duo.up && this.duo.landed ? [this.duo.mate] : [];
+    const prey = p.alive && !p.downed && !p.inPlane && !p.dropping && !this.octaRun.protected ? [p, ...mate] : mate;
+    if (G.awake) for (const b of this.bots) if (b.alive) prey.push(b);
+    for (const e of G.update(this.freezeBots && !this.guardAwakeInTests ? 0 : dt, { prey, colliders: this.colliders })) {
+      const d = Math.hypot(G.pos.x - p.pos.x, G.pos.z - p.pos.z);
+      if (e.type === 'wake') { this._heard(G.pos, (s) => s.roar(d)); this.cam.addShake(Math.max(0, 0.6 - d / 90)); }
+      else if (e.type === 'windup') this._heard(G.pos, (s) => s.roar(d + 25));
+      else if (e.type === 'impact') this._guardBlow(e);
+    }
+    // stone does not give way
+    if (G.alive && p.alive && !p.vehicle) {
+      const dx = p.pos.x - G.pos.x, dz = p.pos.z - G.pos.z, d = Math.hypot(dx, dz) || 1, r = GUARD.radius + CONFIG.player.radius;
+      if (d < r && p.pos.y < 3) { p.pos.x = G.pos.x + dx / d * r; p.pos.z = G.pos.z + dz / d * r; }
+    }
+  }
+  /** A blow lands: strongest in the middle. The slam runs along the ground, so a jump clears it. */
+  _guardBlow({ pos, radius, damage, slam }) {
+    const p = this.player, G = this.guardian;
+    this.effects.quake(pos, radius);
+    const pd = Math.hypot(pos.x - p.pos.x, pos.z - p.pos.z);
+    this.cam.addShake(Math.max(0, 0.9 - pd / 45));
+    this._heard(pos, (s) => s.explosion(pd));
+    const at = (a) => { const d = Math.hypot(a.pos.x - pos.x, a.pos.z - pos.z); return d > radius ? 0 : damage * (1 - 0.6 * Math.max(0, d / radius - 0.4) / 0.6); };
+    for (const b of [...this.bots, ...(this.duo.up ? [this.duo.mate] : [])]) {
+      const n = b.alive ? at(b) * (b === this.duo.mate ? 0.5 : 1) : 0;
+      if (n <= 0) continue;
+      b.health.damage(n, this.time);
+      if (!b.alive) this._onBotDeath(b, 'bot', null, G);
+    }
+    const n = p.alive && !p.downed && !p.inPlane && !p.dropping && !this.octaRun.protected && !(slam && p.pos.y > 0.55) && p.pos.y < 3 ? at(p) * this.level.damage : 0;
+    if (n > 0) {
+      p.takeDamage(n, this.time);
+      this.hud.flashDamage(); this.hud.showDamageFrom(this._screenAngleTo(G.pos)); haptics.hitTaken(); this.audio.hurt();
+      if (!p.alive) { this.killer = G; this._lose(); }
+    }
+  }
+  _hitGuardian(amount, zone, point, byPlayer) {
+    const G = this.guardian, dealt = G.hurt(amount, zone, byPlayer, this.time);
+    if (dealt <= 0) return;
+    if (byPlayer) {
+      this.stats.damage += dealt; this.octaRun.onDamage(dealt * 0.4);
+      const s = point && this._toScreen(point), fell = !G.health.alive;
+      if (s) this.hud.damageNumber(s.x, s.y, dealt, fell, zone === 'core');
+      this.hud.markHit(fell, zone === 'core');
+      if (zone === 'core') this.audio.headshot(); else this.audio.hit(false);
+    }
+    if (G.health.alive) return;
+    const spots = [['weapon:SAEED_50', 3], ['weapon:OCTA_AR', 3], ['armor'], ['medkit'], ['grenade'], ['weapon:SAQR_DMR', 2]];
+    const loot = spots.map(([kind, level], i) => makeLootItem({ kind, level: level ?? 1, special: i < 2, x: G.pos.x + Math.cos(i * 1.047) * 2.6, z: G.pos.z + Math.sin(i * 1.047) * 2.6 }));
+    this._groundLoot(loot); this.loot.items.push(...loot); this.lootView.sync(this.loot.items);
+    this._heard(G.pos, (s) => s.roar(0));
+    if (G.byPlayer > 0) {
+      this.stats.guardian += 1; this.octaRun.power.addStar(); this.octaMood = 3; haptics.kill();
+      this.hud.banner(this.i18n.t('guardDown'), this.i18n.t('guardLoot'));
+      this.audio.starTake();
+    } else this.hud.toast(this.i18n.t('guardDown'));
+    this.events.emit('guardian:down', { byPlayer: G.byPlayer });
   }
 
   /** Pan and front/back of a point as Saeed hears it. */
@@ -1436,6 +1526,7 @@ export class Game {
       if (!b.alive) continue;
       this._shotTargets.push(fighterTarget(b));
     }
+    if (this.guardian.alive) this._shotTargets.push(this.guardian.target());
     return this._shotTargets;
   }
 
@@ -1543,6 +1634,7 @@ export class Game {
       if (!bot.visibleToPlayer) this._noise(bot.pos, 'shot');
     }
     if (!accurate || !rival.alive) return;
+    if (rival === this.guardian) { this._hitGuardian(botShotDamage(def, dist), 'stone', null, false); return; }
     rival.health.damage(botShotDamage(def, dist), this.time);
     rival.lastKnown = null;
     rival.rival = bot;                            // shoot back at whoever is shooting
@@ -1720,6 +1812,7 @@ export class Game {
     Object.values(this.envMaps).forEach((t) => t.dispose());
     this.octaRun.dispose();
     this.stormView.dispose();
+    this.guardianView.dispose();
     this.effects.dispose();
     this.lootView.dispose();
     this.world.dispose();

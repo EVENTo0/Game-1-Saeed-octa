@@ -347,6 +347,11 @@ export class HUD {
     this.el.enemies.textContent = clash ? `${clash.score}/${clash.cfg.target}` : String(game.aliveBots);
     this._clash(game, clash);
     this._duo(game);
+    const G = game.guardian, boss = document.getElementById('boss');
+    const near = G.awake && Math.hypot(G.pos.x - p.pos.x, G.pos.z - p.pos.z) < 48;
+    boss.classList.toggle('hidden', !near);
+    if (near) { document.getElementById('boss-hp').style.width = `${G.health.ratio * 100}%`; boss.classList.toggle('open', G.state === 'rest'); }
+    this.el.hud.classList.toggle('bossfight', near);
 
     // plane and skydive
     if (this.el.dropChip) {
@@ -463,6 +468,7 @@ export class HUD {
     };
     marker(game.zone.targetCenter ?? game.zone.center, '#3ff0dc');
     if (game.airdrop?.active) marker(game.airdrop.pos, '#f2c14e');
+    if (game.guardian?.alive) marker(game.guardian.pos, '#ff9b5a');
     // what Saeed just heard: gunfire in red, footsteps in white
     for (const n of game.noises ?? []) if (game.time - n.t < 1.1) marker(n, n.kind === 'shot' ? '#ff5a6e' : '#ffffff');
     const star = game.octaRun?.starfall;
@@ -554,6 +560,11 @@ export class HUD {
       const dx = wx(b.pos.x), dz = wz(b.pos.z);
       if (Math.hypot(dx, dz) > c) continue;
       ctx.beginPath(); ctx.arc(dx, dz, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    if (game.guardian?.alive && !game.player.inPlane) {
+      const dx = wx(game.guardian.pos.x), dz = wz(game.guardian.pos.z), r = Math.hypot(dx, dz), k = r > c - 6 ? (c - 6) / r : 1;
+      ctx.fillStyle = '#ff9b5a'; ctx.strokeStyle = '#2a1408'; ctx.lineWidth = 1.5;
+      ctx.fillRect(dx * k - 4.5, dz * k - 4.5, 9, 9); ctx.strokeRect(dx * k - 4.5, dz * k - 4.5, 9, 9);
     }
     const mate = game.duo?.active && !game.duo.out && !game.player.inPlane ? game.duo.mate : null;
     if (mate) {

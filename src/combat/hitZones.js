@@ -44,6 +44,11 @@ export function raycastCapsule(o, d, x, y0, y1, z, r) {
 
 /** First zone a ray meets on a target. Targets without `feet` are plain spheres. */
 export function hitTarget(o, d, t, max) {
+  if (t.spheres) {                       // something that is not a person
+    let best = null;
+    for (const s of t.spheres) { const h = raycastSphere(o, d, s, s.r, max); if (h.hit && (!best || h.distance < best.distance)) best = { distance: h.distance, zone: s.zone }; }
+    return best;
+  }
   if (!t.feet) {
     const s = raycastSphere(o, d, t.center, t.radius, max);
     return s.hit ? { distance: s.distance, zone: 'body' } : null;
