@@ -195,6 +195,30 @@ export class HUD {
     }));
   }
 
+  /** Duo: Meera's health, and the revive bar for whoever is down. */
+  _duo(game) {
+    const d = game.duo, card = document.getElementById('mate-card'), bar = document.getElementById('revive');
+    const on = !!d?.active && !game.player.inPlane;
+    card.classList.toggle('hidden', !on);
+    const r = on && game.state === 'playing' ? d.revive : null;
+    bar.classList.toggle('hidden', !r);
+    this.el.hud.classList.toggle('downed', !!game.player.downed);
+    if (!on) return;
+    const m = d.mate, down = d.friend.active;
+    card.classList.toggle('down', down || d.out);
+    document.getElementById('mate-hp').style.width = `${Math.round(100 * (d.out ? 0 : down ? d.friend.left / d.friend.max : m.health.ratio))}%`;
+    const away = Math.round(Math.hypot(m.pos.x - game.player.pos.x, m.pos.z - game.player.pos.z));
+    const st = d.out ? this.i18n.t('mateStOut') : down ? `${this.i18n.t('mateStDown')} · ${away}m` : away > 12 ? `${away}m` : '';
+    const el = document.getElementById('mate-state');
+    if (el.textContent !== st) el.textContent = st;
+    if (r) {
+      const text = r.who === 'mate' ? this.i18n.t('reviveMate') : r.k > 0 ? this.i18n.t('reviveYou') : `${this.i18n.t('reviveWait')} · ${Math.ceil(r.left)}`;
+      const t = document.getElementById('revive-text');
+      if (t.textContent !== text) t.textContent = text;
+      document.getElementById('revive-fill').style.width = `${Math.round(r.k * 100)}%`;
+    }
+  }
+
   showMansour(on, quest = 'find') {
     this.el.mansour.classList.toggle('hidden', !on);
     if (on) {
@@ -319,6 +343,7 @@ export class HUD {
     const clash = game.octaRun?.clash;
     this.el.enemies.textContent = clash ? `${clash.score}/${clash.cfg.target}` : String(game.aliveBots);
     this._clash(game, clash);
+    this._duo(game);
 
     // plane and skydive
     if (this.el.dropChip) {
@@ -516,6 +541,12 @@ export class HUD {
       const dx = wx(b.pos.x), dz = wz(b.pos.z);
       if (Math.hypot(dx, dz) > c) continue;
       ctx.beginPath(); ctx.arc(dx, dz, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    const mate = game.duo?.active && !game.duo.out && !game.player.inPlane ? game.duo.mate : null;
+    if (mate) {
+      const dx = wx(mate.pos.x), dz = wz(mate.pos.z), r = Math.hypot(dx, dz), k = r > c - 6 ? (c - 6) / r : 1;
+      ctx.fillStyle = game.duo.friend.active ? '#ff8a8a' : '#4dffe3'; ctx.strokeStyle = '#0b1038'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(dx * k, dz * k, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
 

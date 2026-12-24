@@ -56,9 +56,9 @@ export function computeAimAssist(view, targets, colliders, cfg, dt) {
 }
 
 /** Convenience: build the `view` argument from a Player. */
-export function viewFromPlayer(player) {
+export function viewFromPlayer(player, eye = null) {
   return {
-    eye: { x: player.pos.x, y: player.eyeY, z: player.pos.z },
+    eye: eye ?? { x: player.pos.x, y: player.eyeY, z: player.pos.z },
     forward: player.aimDir(),
     yaw: player.yaw,
     pitch: player.pitch,

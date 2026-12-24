@@ -20,6 +20,9 @@ import { ThirdPersonCamera } from '../camera/thirdPersonCamera.js';
 import { EffectsSystem } from '../combat/effects.js';
 import { traceShot, spreadDir } from '../combat/hitscan.js';
 import { computeAimAssist, viewFromPlayer } from '../combat/aimAssist.js';
+import { Duo, bodyAngle } from '../octa/duo.js';
+import { LEVELS } from './levels.js';
+import { shoulderPoint, crosshairPoint, convergedDir } from '../combat/aimRay.js';
 import { haptics } from '../ui/haptics.js';
 import { botShotDamage } from '../combat/botFire.js';
 import { buildWeaponModel } from '../weapons/weaponModels.js';
@@ -106,6 +109,8 @@ export class Game {
     this.pixelRatio = this.pixelRatioMax;
     this._resTimer = 0;
     this.octaRun = new OctaRuntime(this);
+    this.duo = new Duo(this);
+    this.level = LEVELS.normal;
     this.weather = 'auto';      // Settings: auto | dusk | night | day
   }
 
@@ -113,7 +118,7 @@ export class Game {
     return {
       shots: 0, hits: 0, damage: 0, kills: 0, placement: 0, time: 0, won: false, killer: null,
       coffee: false, grenadeKills: 0, driven: 0, airdrops: 0,
-      powers: 0, stars: 0, mode: 'fall',
+      powers: 0, stars: 0, revives: 0, mode: 'fall',
     };
   }
 
@@ -442,8 +447,10 @@ export class Game {
     });
     this.botViews.forEach(({ view }) => { view.root.visible = true; });
 
+    this.bots.forEach((b) => { b.skill = this.level.skill; });
     this.octaRun.start({ power: opts.power, clash });
-    this.stats.mode = clash ? 'clash' : 'fall';
+    this.duo.start(opts.mode === 'duo');
+    this.stats.mode = clash ? 'clash' : this.duo.active ? 'duo' : 'fall';
     if (clash) this.quest = { state: 'done' };        // no errands in the arena
     this.state = MatchState.PLAYING;
     if(opts.signal)this._spreadBotsFrom(this.player.pos,0);
@@ -768,7 +775,7 @@ export class Game {
     // put the crosshair rather than fighting it.
     if (this.aimAssistEnabled && !this._aimingGrenade) {   // no tug while lining up a throw
       const a = computeAimAssist(
-        viewFromPlayer(this.player), this._targets(), this.colliders, CONFIG.aim, dt,
+        viewFromPlayer(this.player, this.aimOrigin()), this._targets(), this.colliders, CONFIG.aim, dt,
       );
       this.player.yaw += a.dYaw;
       this.player.pitch = clamp(
@@ -798,7 +805,7 @@ export class Game {
 
     // --- vehicles: get in / out ---
     const p = this.player;
-    const onFoot = !p.vehicle && !p.inPlane && !p.dropping && p.alive;
+    const onFoot = !p.vehicle && !p.inPlane && !p.dropping && !p.downed && p.alive;
     this.nearbyBuggy = null;
     if (onFoot) {
       let bd = 3.4;
@@ -817,6 +824,7 @@ export class Game {
     for (let i = 0; i < steps; i++) this.player.update(dt / steps, i ? { ...pin, jump: false } : pin, this.colliders);
     if (p.vehicle) this._updateDriving(dt, input);
     this.octaRun.update(dt, input);
+    this.duo.update(dt);
     const held = this.player.inventory.weapon;
     this.player.scopeFov = this.player.aiming && held?.def.scope && !held.reloading ? held.def.scope.fov : 0;
     this.player.concealed = this.player.crouching && (this.map.bushes ?? []).some(
@@ -838,15 +846,18 @@ export class Game {
     if (input.weapon === 1) this._switchWeapon(0);
     if (input.weapon === 2) this._switchWeapon(1);
     if (input.swap) this._switchWeapon((this.player.inventory.active + 1) % Math.max(1, this.player.inventory.slots.length));
-    if (input.reload && w?.startReload()) {
+    if (input.reload && p.canAct && w?.startReload()) {
       this.audio.reload();
       this.playerAnim.play(AnimState.RELOAD, w.def.reloadTime);
     }
     if (input.fire && !p.vehicle) this._tryFire();
+    if (p.sliding && !this._wasSliding) { this.audio.slide(); this.events.emit('player:slide'); }
+    if (p.climbing && !this._wasClimbing) { this.audio.climb(); this.events.emit('player:climb'); }
+    this._wasSliding = p.sliding; this._wasClimbing = p.climbing;
     this._fireHeld = input.fire;
 
     // --- grenades: hold to aim (arc preview), release to throw ---
-    const canThrow = !p.vehicle && !p.inPlane && !p.dropping && p.inventory.grenades > 0;
+    const canThrow = !p.vehicle && p.canAct && p.inventory.grenades > 0;
     if (input.grenade && canThrow) {
       this._aimingGrenade = true;
       this._updateGrenadeAim();
@@ -868,7 +879,7 @@ export class Game {
     }
 
     // --- loot ---
-    this.nearbyLoot = (this.player.dropping || this.player.inPlane || p.vehicle) ? null
+    this.nearbyLoot = (this.player.dropping || this.player.inPlane || p.vehicle || p.downed) ? null
       : this.loot.nearest(this.player.pos.x, this.player.pos.z, undefined, this.player.pos.y);
     // Auto pick-up (Settings, on by default): supplies go straight into the
     // bag; weapons still wait for a tap unless a slot is free.
@@ -890,9 +901,9 @@ export class Game {
       // Brief spawn protection so the round does not open with the player being
       // shot before they have even looked around.
       holdFire: this.player.inPlane || this.player.dropping || this.matchTime - this._landedAt < CONFIG.match.spawnGrace,
-      ignorePlayer: this.octaRun.protected,
+      ignorePlayer: this.octaRun.protected || this.player.downed,
       onShoot: (bot, accurate, dist) => this._botShoot(bot, accurate, dist),
-      rivals: this.bots,
+      rivals: this.duo.rivals(this.bots),
       onShootBot: (bot, rival, accurate, dist) => this._botShootBot(bot, rival, accurate, dist),
     };
     for (const bot of this.bots) {
@@ -1065,10 +1076,18 @@ export class Game {
     else if (anim.oneShot <= 0) {
       anim.play(resolveState({
         alive: p.alive, reloading: !!w?.reloading, firing: false,
-        grounded: p.grounded, crouching: p.crouching || !!p.vehicle, aiming: p.aiming, speed: p.speed,
+        grounded: p.grounded, crouching: p.crouching, aiming: p.aiming, speed: p.speed,
       }));
     }
-    anim.update(dt, { speed: p.speed, aiming: p.aiming, pitch: p.pitch, armed: !!w });
+    // these interrupt a reload or a flinch
+    if (p.alive && this.state !== MatchState.WON) {
+      if (p.downed) anim.play(AnimState.DOWNED);
+      else if (p.vehicle) anim.play(AnimState.SIT);
+      else if (p.dropping) anim.play(p.chute ? AnimState.CHUTE : AnimState.FALL);
+      else if (p.climbing) anim.play(AnimState.CLIMB);
+      else if (p.sliding) anim.play(AnimState.SLIDE);
+    }
+    anim.update(dt, { speed: p.speed, aiming: p.aiming, pitch: p.pitch, armed: !!w, moveAngle: p.moveAngle });
 
     // bots
     this.bots.forEach((bot, i) => {
@@ -1086,11 +1105,11 @@ export class Game {
       const st = resolveState({
         alive: bot.alive, reloading: bot.weapon.reloading, firing: false,
         grounded: true, crouching: false,
-        aiming: bot.state === 'engage' || bot.state === 'chase',
+        aiming: !!bot.foe,
         speed: bot.moving ? Math.hypot(bot.vel.x, bot.vel.z) : 0,
       });
       if (bv.anim.oneShot <= 0) bv.anim.play(st);
-      bv.anim.update(dt, { speed: Math.hypot(bot.vel.x, bot.vel.z), aiming: st === AnimState.AIM, armed: true });
+      bv.anim.update(dt, { speed: Math.hypot(bot.vel.x, bot.vel.z), aiming: st === AnimState.AIM, armed: true, pitch: this._botPitch(bot), moveAngle: bodyAngle(bot) });
     });
 
     // OCTA companion: floats at Saeed's shoulder, bobs, celebrates
@@ -1123,6 +1142,7 @@ export class Game {
     this.sky.mesh.position.copy(this.cam.camera.position);
     this.sky.uniforms.uTime.value = this.time;
     this.octaRun.draw(dt);
+    this.duo.draw(dt);
     this.scenery.update(dt, this.cam.camera, this.time);
   }
 
@@ -1187,6 +1207,12 @@ export class Game {
     this.lobbyLight.target.position.set(p.x, p.y + 1, p.z);
   }
 
+  /** Rivals raise or lower the barrel toward whoever they are fighting. */
+  _botPitch(b) {
+    const f = b.foe;
+    return f ? clamp(Math.atan2(f.chest.y - b.chest.y, Math.hypot(f.pos.x - b.pos.x, f.pos.z - b.pos.z)), -0.7, 0.7) : 0;
+  }
+
   _updateOcta(dt) {
     const p = this.player;
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
@@ -1194,14 +1220,16 @@ export class Game {
     const fwd = { x: -sin, z: -cos };
     // Keep OCTA off the aiming shoulder and behind the player, otherwise the
     // companion sits exactly where the over-the-shoulder camera is looking.
-    const side = this.state === MatchState.IDLE ? -0.74 : p.aiming ? -1.7 : -1.15;
-    const back = p.aiming ? -1.3 : -0.7;
+    const side = this.state === MatchState.IDLE ? -0.74 : p.aiming ? -1.15 : -0.95;
+    // level with him or ahead: any further back and OCTA fills the camera
+    const back = p.aiming ? 0.7 : 0.35 + p.speed * 0.06;
     const tx = p.pos.x + right.x * side + fwd.x * back;
     const tz = p.pos.z + right.z * side + fwd.z * back;
     const ty = p.pos.y + (p.aiming ? 1.15 : 1.45) + Math.sin(this.time * 2.2) * 0.12;
     const o = this.octa.root;
-    o.position.x = damp(o.position.x, tx, 5, dt);
-    o.position.z = damp(o.position.z, tz, 5, dt);
+    const k = 5 + p.speed * 1.4;
+    o.position.x = damp(o.position.x, tx, k, dt);
+    o.position.z = damp(o.position.z, tz, k, dt);
     o.position.y = damp(o.position.y, ty, 6, dt);
     this.octaMood = Math.max(0, this.octaMood - dt);
     const celebrating = this.state === MatchState.WON || this.octaMood > 0;
@@ -1214,7 +1242,7 @@ export class Game {
       t.rotation.x = Math.sin(this.time * (celebrating ? 9 : 3) + i) * wig;
       t.rotation.z = Math.cos(this.time * (celebrating ? 8 : 2.6) + i) * wig;
     });
-    const baseScale = p.aiming ? 0.72 : 1;
+    const baseScale = this.state === MatchState.IDLE ? 1 : p.aiming ? 0.6 : 0.78;
     this.octa.root.scale.setScalar(celebrating ? baseScale + Math.sin(this.time * 12) * 0.08 : baseScale);
     if (this.state === MatchState.IDLE) o.rotation.y = Math.PI - .2;
     o.visible = !(this.cam.eyeMode && this.state === MatchState.PLAYING) &&
@@ -1250,7 +1278,7 @@ export class Game {
 
   _tryFire() {
     const p = this.player;
-    if (!p.alive || p.dropping) return;
+    if (!p.canAct) return;
     const w = p.inventory.weapon;
     if (!w) return;
     if (w.reloading) return;
@@ -1267,8 +1295,9 @@ export class Game {
 
     const def = w.def;
     const origin = { x: p.pos.x, y: p.eyeY, z: p.pos.z };
-    const baseDir = p.aimDir();
     const targets = this._targets();
+    const aim = p.aimDir();
+    const baseDir = convergedDir(origin, crosshairPoint(this.aimOrigin(), aim, this.colliders, targets), aim);
     const spread = w.spreadFor(p.aiming);
     const muzzle = this._muzzleWorldPos();
 
@@ -1295,6 +1324,19 @@ export class Game {
       }
     }
     if (connected) this.stats.hits += 1;
+  }
+
+  /** Start of the ray through the middle of the screen. */
+  aimOrigin() { return shoulderPoint(this.player, this.cam.shoulder, this.cam.eyeMode); }
+
+  /** Turn Saeed so the crosshair sits on a world point (tests and previews). */
+  aimAt(point) {
+    const p = this.player;
+    for (let i = 0; i < 6; i++) {
+      const o = this.aimOrigin();
+      p.yaw = Math.atan2(-(point.x - o.x), -(point.z - o.z));
+      p.pitch = Math.atan2(point.y - o.y, Math.hypot(point.x - o.x, point.z - o.z));
+    }
   }
 
   _targets() {
@@ -1347,6 +1389,7 @@ export class Game {
   botName(bot) { return bot ? this.i18n.t(`bot_${bot.name}`) : ''; }
 
   _onBotDeath(bot, cause, weaponId = null, killer = null) {
+    if (bot === this.duo.mate) { this.duo.mateDown(killer); return; }
     const t = (k) => this.i18n.t(k);
     const name = this.botName(bot);
     if (cause === 'player') {
@@ -1422,7 +1465,7 @@ export class Game {
         };
     this.effects.tracer(muzzle, to);
     if (!accurate || !p.alive) return;
-    let dmg = botShotDamage(def, dist);
+    let dmg = botShotDamage(def, dist) * this.level.damage;
     if (p.vehicle) {                       // the buggy's cage takes part of it
       if (p.vehicle.damage(dmg * 0.8)) { this._wreckBuggy(p.vehicle, bot.id); return; }
       dmg *= 0.6;
@@ -1483,6 +1526,7 @@ export class Game {
   _win() {
     if (this.state !== MatchState.PLAYING) return;
     this.state = MatchState.WON;
+    this.player.downed = false;
     this.octaMood = 6;
     this.audio.victory();
     haptics.victory();
@@ -1491,7 +1535,7 @@ export class Game {
   /** `final` ends a Clash on the clock; otherwise a Clash death only queues a respawn. */
   _lose(final = false) {
     if (this.state !== MatchState.PLAYING) return;
-    if (!final && this.octaRun.playerDown(this.killer?.id ?? null)) return;
+    if (!final && (this.octaRun.playerDown(this.killer?.id ?? null) || this.duo.playerDown())) return;
     this.state = MatchState.LOST;
     this.audio.defeat();
     haptics.death();

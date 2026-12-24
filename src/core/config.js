@@ -19,16 +19,20 @@ export const CONFIG = {
     accel: 55,
     airAccel: 14,
     friction: 12,
-    eyeOffset: 0.62,      // eye height below top of head
+    eyeOffset: 0.42,      // the gun is held this far below the top of the head: clears 1.2 m cover
   },
+  slide: { minSpeed: 5.6, speed: 10.4, end: 4.6, time: 0.8, cooldown: 0.9 },   // crouch while sprinting
+  climb: { reach: 0.75, max: 2.25, time: 0.42 },                                // jump at a ledge this high or lower
+  downed: { bleed: 26, crawl: 1.15, height: 0.8, health: 40 },                  // Duo: knocked down, waiting for a teammate
   camera: {
-    distance: 5.0,
-    aimDistance: 2.6,
+    distance: 4.1,
+    aimDistance: 2.3,
     dropDistance: 8.5,
     vehicleDistance: 7.5,
     planeDistance: 34,
-    height: 1.75,
-    shoulder: 0.95,
+    headDrop: 0.03,       // the camera orbits a point this far below the top of the head
+    shoulder: 0.86,       // how far to the side: keeps Saeed off the crosshair
+    aimShoulder: 0.66,
     minPitch: -1.15,
     maxPitch: 0.72,
     fov: 68,

@@ -2,6 +2,7 @@ import { CONFIG } from '../core/config.js';
 import { Health } from '../combat/damage.js';
 import { Inventory } from '../loot/inventory.js';
 import { groundHeightAt, resolveXZ } from '../world/collision.js';
+import { findLedge } from './ledge.js';
 import { clamp, damp } from '../core/mathx.js';
 
 /**
@@ -35,11 +36,21 @@ export class Player {
     this.concealed = false;
     this.justLanded = false;
     this.vehicle = null;
+    this.slideTime = 0;
+    this._slideReady = 0;
+    this._crouchHeld = false;
+    this.climb = null;
+    this.downed = false;
+    this.moveAngle = 0;
     this.health.reset();
     this.inventory.reset();
     this.kills = 0;
   }
   get alive() { return this.health.alive; }
+  get sliding() { return this.slideTime > 0; }
+  get climbing() { return !!this.climb; }
+  /** Hands free to shoot, heal and throw? */
+  get canAct() { return this.alive && !this.downed && !this.climb && !this.dropping && !this.inPlane; }
   get eyeY() { return this.pos.y + this.height - CONFIG.player.eyeOffset; }
   get chest() { return { x: this.pos.x, y: this.pos.y + this.height * 0.62, z: this.pos.z }; }
 
@@ -80,10 +91,13 @@ export class Player {
     }
     if (this.dropping) { this._updateDrop(dt, input, colliders); return; }
 
-    this.aiming = !!input.aim;
+    if (this.climb) { this._updateClimb(dt); return; }
+
+    this.aiming = !!input.aim && !this.downed;
     const wantCrouch = !!input.crouch;
-    this.crouching = wantCrouch && this.grounded;
-    const targetH = this.crouching ? P.crouchHeight : P.height;
+    this._startSlide(wantCrouch, dt);
+    this.crouching = (wantCrouch || this.sliding) && this.grounded;
+    const targetH = this.downed ? CONFIG.downed.height : this.crouching ? P.crouchHeight : P.height;
     this.height = damp(this.height, targetH, 12, dt);
 
     // Healing locks you in place-ish (still movable, just slower) and cancels on damage
@@ -106,21 +120,41 @@ export class Player {
     else if (this.aiming) maxSpeed = P.aimSpeed;
     else if (input.run) maxSpeed = P.runSpeed;
     if (this.healTimer > 0) maxSpeed *= 0.45;
+    if (this.downed) maxSpeed = CONFIG.downed.crawl;
 
     const targetVX = dirX * maxSpeed * mag;
     const targetVZ = dirZ * maxSpeed * mag;
-    const accel = (this.grounded ? P.accel : P.airAccel) * dt;
-    this.vel.x += clamp(targetVX - this.vel.x, -accel, accel);
-    this.vel.z += clamp(targetVZ - this.vel.z, -accel, accel);
-    if (mag < 0.01 && this.grounded) {
+    if (this.sliding) {
+      // committed: the slide keeps its line, bleeding speed, with a little steering
+      const S = CONFIG.slide, k = this.slideTime / S.time;
+      const v = S.end + (S.speed - S.end) * k * k;
+      let hx = this._slideDir.x + dirX * 1.1 * dt, hz = this._slideDir.z + dirZ * 1.1 * dt;
+      const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l;
+      this._slideDir = { x: hx, z: hz };
+      this.vel.x = hx * v; this.vel.z = hz * v;
+      this.slideTime = this.grounded ? Math.max(0, this.slideTime - dt) : 0;
+      if (this.slideTime === 0) this._slideReady = S.cooldown;
+    } else {
+      const accel = (this.grounded ? P.accel : P.airAccel) * dt;
+      this.vel.x += clamp(targetVX - this.vel.x, -accel, accel);
+      this.vel.z += clamp(targetVZ - this.vel.z, -accel, accel);
+    }
+    if (mag < 0.01 && this.grounded && !this.sliding) {
       const f = Math.max(0, 1 - P.friction * dt);
       this.vel.x *= f; this.vel.z *= f;
     }
 
     // --- jump / gravity ---
-    if (input.jump && this.grounded && !this.crouching) {
-      this.vel.y = P.jumpSpeed;
-      this.grounded = false;
+    if (input.jump && !this.downed) {
+      // Jump does the obvious thing: up onto a ledge if there is one ahead,
+      // out of a slide, or simply off the ground.
+      const fx = mag > 0.2 ? dirX : -sin, fz = mag > 0.2 ? dirZ : -cos;
+      if (this._startClimb(fx, fz, colliders)) return;
+      if (this.grounded && (!this.crouching || this.sliding)) {
+        this.slideTime = 0;
+        this.vel.y = P.jumpSpeed;
+        this.grounded = false;
+      }
     }
     this.vel.y += CONFIG.world.gravity * dt;
 
@@ -142,6 +176,46 @@ export class Player {
 
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.moving = this.speed > 0.35;
+    // travel direction relative to where he faces (0 ahead, + right): the legs follow it
+    this.moveAngle = this.moving
+      ? Math.atan2(this.vel.x * cos - this.vel.z * sin, -this.vel.x * sin - this.vel.z * cos) : 0;
+  }
+
+  /** Crouch pressed while sprinting turns into a slide. */
+  _startSlide(wantCrouch, dt) {
+    const S = CONFIG.slide;
+    this._slideReady = Math.max(0, this._slideReady - dt);
+    const pressed = wantCrouch && !this._crouchHeld;
+    this._crouchHeld = wantCrouch;
+    if (this.sliding && !wantCrouch) { this.slideTime = 0; this._slideReady = S.cooldown; }
+    const v = Math.hypot(this.vel.x, this.vel.z);
+    if (!pressed || this.sliding || this._slideReady > 0 || !this.grounded || this.downed || v < S.minSpeed || this.healTimer > 0) return;
+    this._slideDir = { x: this.vel.x / v, z: this.vel.z / v };
+    this.slideTime = S.time;
+  }
+
+  _startClimb(fx, fz, colliders) {
+    const ledge = findLedge(this.pos, fx, fz, colliders, this.grounded ? CONFIG.climb.max : CONFIG.climb.max - 0.5);
+    if (!ledge) return false;
+    this.climb = { from: { ...this.pos }, to: ledge, t: 0, dir: { x: fx, z: fz }, time: CONFIG.climb.time * (0.6 + 0.4 * (ledge.y - this.pos.y) / CONFIG.climb.max) };
+    this.slideTime = 0; this.aiming = false; this.grounded = false;
+    this.cancelHeal();
+    return true;
+  }
+  /** Up first, then over: never through the wall. */
+  _updateClimb(dt) {
+    const c = this.climb;
+    c.t = Math.min(1, c.t + dt / c.time);
+    const up = Math.min(1, c.t / 0.7), over = Math.max(0, (c.t - 0.55) / 0.45);
+    const ease = (x) => x * x * (3 - 2 * x);
+    this.pos.y = c.from.y + (c.to.y - c.from.y) * ease(up);
+    this.pos.x = c.from.x + (c.to.x - c.from.x) * ease(over);
+    this.pos.z = c.from.z + (c.to.z - c.from.z) * ease(over);
+    this.speed = 0; this.moving = true;
+    if (c.t < 1) { this.vel = { x: 0, y: 0, z: 0 }; return; }
+    this.climb = null;
+    this.vel = { x: c.dir.x * 3.4, y: 0, z: c.dir.z * 3.4 };      // keep some way on, so thin walls are vaulted
+    this.grounded = true;
   }
 
   /**
@@ -209,7 +283,7 @@ export class Player {
     return this.health.damage(amount, t);
   }
   beginHeal() {
-    if (this.healing) return false;
+    if (this.healing || this.downed || this.climb) return false;
     if (this.health.value >= this.health.max) return false;
     if (!this.inventory.useMedkit()) return false;
     this.healing = true;

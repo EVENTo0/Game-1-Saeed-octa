@@ -139,8 +139,6 @@ export function buildWeaponModel(id) {
   muzzle.position.set(0, 0.02, muzzleZ);
   root.add(muzzle);
   root.userData.muzzle = muzzle;
-  root.rotation.set(0, 0.12, 0);
-  root.position.set(0.02, 0, 0.06);
   // Every pickup and swap builds a new model: without this the old one's
   // buffers stayed on the GPU for the life of the page.
   return { root, muzzle, dispose() { owned.forEach((x) => x.dispose()); owned.length = 0; } };

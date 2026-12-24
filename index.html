@@ -43,6 +43,8 @@
 
   <div id="clash-board" class="hidden"></div>
   <div id="respawn" class="hidden"><small data-i18n="clashBack">العودة خلال</small><b id="respawn-n">3</b></div>
+  <div id="mate-card" class="hidden"><span id="mate-name" data-i18n="bot_Meera">ميرة</span><div><i id="mate-hp"></i></div><small id="mate-state"></small></div>
+  <div id="revive" class="hidden" role="status"><b id="revive-text"></b><div><i id="revive-fill"></i></div></div>
   <div id="power-key" class="hidden"><b>V</b><span></span></div>
   <div id="toast-stack" aria-live="polite"></div>
   <div id="zone-warning" class="hidden">المنطقة تضيق</div>
@@ -164,6 +166,7 @@
     </div>
     <div class="mode-pick" id="mode-pick" role="group">
       <button type="button" data-mode="fall" data-i18n="modeFall">السقوط</button>
+      <button type="button" data-mode="duo" data-i18n="modeDuo">الثنائي</button>
       <button type="button" data-mode="clash" data-i18n="modeClash">المواجهة</button>
     </div>
     <button class="menu-btn primary play" id="btn-play">
@@ -200,6 +203,10 @@
     <section class="side-card" id="clash-card" hidden>
       <h3 data-i18n="clashTitle">المواجهة</h3>
       <p data-i18n="clashRules"></p>
+    </section>
+    <section class="side-card" id="duo-card" hidden>
+      <h3 data-i18n="duoTitle">الثنائي</h3>
+      <p data-i18n="duoRules"></p>
     </section>
     <section class="side-card" id="drop-card">
       <h3 data-i18n="dropZone">موقع الهبوط</h3>

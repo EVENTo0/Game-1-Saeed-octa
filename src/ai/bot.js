@@ -12,6 +12,7 @@ import { normalize2, makeRng, clamp } from '../core/mathx.js';
  */
 export const BotState = {
   WANDER: 'wander', CHASE: 'chase', ENGAGE: 'engage', FLEE_ZONE: 'flee', DEAD: 'dead',
+  ORDERS: 'orders',          // Duo teammate: go where told, shoot on the way
 };
 
 let botSeed = 991;
@@ -25,6 +26,7 @@ export class Bot {
     this.weapon = new WeaponInstance(weaponId);
     this.rng = makeRng((botSeed += 7919));
     this.radius = CONFIG.bots.radius;
+    this.skill = { aim: 1, react: 1 };        // difficulty, or a teammate's restraint
     this.height = 1.75;
     this.reset();
   }
@@ -45,6 +47,7 @@ export class Bot {
     this.health.reset();
     this.weapon = new WeaponInstance(this.weapon.id);
     this.lastKnown = null;
+    this.orders = null;
     this.rival = null;
     this.scanIn = 0;
     // Like a real player: loot the landing spot first, then rotate to the zone.
@@ -159,6 +162,9 @@ export class Bot {
       this.state = BotState.FLEE_ZONE;
       this.retargetIn = 0;          // the old destination is behind it now
       this.target = safe;
+    } else if (this.orders) {
+      this.state = BotState.ORDERS;
+      this.target = this.orders;
     } else if (sees) {
       const d = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
       this.state = d < 26 ? BotState.ENGAGE : BotState.CHASE;
@@ -179,6 +185,7 @@ export class Bot {
     let speed = this.state === BotState.WANDER && !this.hunting ? B.walkSpeed : B.chaseSpeed;
     let stopAt = this.state === BotState.ENGAGE ? 12 : 1.4;
     if (this.state === BotState.FLEE_ZONE) { speed = B.chaseSpeed; stopAt = 0.3; }
+    if (this.state === BotState.ORDERS) { speed = this.orders.speed; stopAt = this.orders.stop; }
 
     if (this.slideTimer > 0) this.slideTimer -= dt;
 
@@ -264,14 +271,14 @@ export class Bot {
     this.dryFor = this.weapon.mag === 0 && this.weapon.reserve === 0 ? this.dryFor + dt : 0;
     if (this.dryFor > 6) this.weapon.reserve = this.weapon.def.magSize * 2;
     if (this.weapon.needsReload() && this.weapon.mag === 0) this.weapon.startReload();
-    if (this.alive && !outside && sees && this.sightTimer >= B.reactionTime && !this.weapon.reloading && !ctx.holdFire) {
+    if (this.alive && !outside && sees && this.sightTimer >= B.reactionTime * this.skill.react && !this.weapon.reloading && !ctx.holdFire) {
       const d = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
       if (d <= this.weapon.def.range * 0.8 && this.fireTimer <= 0) {
         if (this.burstLeft <= 0) this.burstLeft = B.burst;
         if (this.weapon.fire()) {
           this.burstLeft -= 1;
           this.fireTimer = this.burstLeft > 0 ? this.weapon.shotInterval : B.fireInterval + this.rng() * 0.4;
-          const accurate = this.rng() < B.accuracy * clamp(1 - d / (B.viewRange * 1.4), 0.25, 1);
+          const accurate = this.rng() < B.accuracy * this.skill.aim * clamp(1 - d / (B.viewRange * 1.4), 0.25, 1);
           if (foe === player) ctx.onShoot?.(this, accurate, d);
           else ctx.onShootBot?.(this, foe, accurate, d);
         } else if (this.weapon.mag === 0) {

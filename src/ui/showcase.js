@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {buildSaeed,buildOcta} from '../player/characters.js';
+import {ProceduralAnimator} from '../player/animator.js';
+import {buildWeaponModel} from '../weapons/weaponModels.js';
 
 // A poster painted once at startup. Animated 3D actors and airborne dust are
 // rendered by the game's existing WebGL renderer.
@@ -95,6 +97,7 @@ export class Showcase{
   if(!this.hero||this.skin!==skin){
    if(this.hero){this.scene.remove(this.hero.root);this.hero.dispose()}
    this.skin=skin;this.hero=buildSaeed(skin);this.scene.add(this.hero.root);
+   this.gun??=buildWeaponModel('OCTA_AR');this.hero.rig.weaponSocket.add(this.gun.root);this.anim=new ProceduralAnimator(this.hero.rig);
   }
   this.time+=dt;const t=this.time,a=innerWidth/innerHeight;
   const cam=this.cam,hero=this.hero.root,r=this.hero.rig;
@@ -105,13 +108,9 @@ export class Showcase{
   hero.position.x=x;this.base.position.x=x;
   this.spin*=Math.exp(-dt*1.8);
   hero.rotation.y=(rtl?.31:-.31)+.10*Math.sin(.74*t)+this.spin;
-  r.spine.rotation.z=.025*Math.sin(1.9*t);
-  r.head.rotation.y=.23*Math.sin(1.1*t)-hero.rotation.y*.25;
-  r.head.rotation.x=.055*Math.cos(1.6*t);
-  r.armL.rotation.z=-.15;r.armR.rotation.z=.23;
-  r.armR.rotation.x=-.27+.075*Math.sin(t*1.9);
-  r.armL.rotation.x=.06;
-  r.legR.rotation.z=.13;r.legL.rotation.z=-.14;
+  this.anim.update(dt,{speed:0,armed:true});
+  r.head.rotation.y+=.2*Math.sin(1.1*t)-hero.rotation.y*.25;
+  r.spine.rotation.z=.02*Math.sin(1.9*t);
   const o=this.octa.root;
   this.octa.materials[0].color.setHex(dye);
   o.position.set(x+(rtl?-1:1)*(splash?.49:.52),1.53+.075*Math.sin(2*t),.14);

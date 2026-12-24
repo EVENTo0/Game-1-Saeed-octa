@@ -106,6 +106,8 @@ export class AudioSystem {
   pulse() { this._sweep(300, 1500, 0.35, 'sine', 0.2); setTimeout(() => this._sweep(1500, 500, 0.5, 'sine', 0.1), 180); }
   shield() { this._sweep(180, 520, 0.45, 'triangle', 0.24); }
   leap() { this._sweep(220, 900, 0.22, 'sawtooth', 0.1); }
+  slide() { this._sweep(900, 240, 0.4, 'triangle', 0.1); }
+  climb() { this._blip(190, 0.09, 'triangle', 0.22); setTimeout(() => this._blip(260, 0.08, 'triangle', 0.18), 150); }
   starFall(seconds = 7) { this._sweep(2400, 260, seconds, 'sine', 0.07); }
   starTake() { [784, 988, 1175, 1568].forEach((f, i) => setTimeout(() => this._blip(f, 0.28, 'triangle', 0.18), i * 70)); }
   _sweep(from, to, dur, type, gain) {

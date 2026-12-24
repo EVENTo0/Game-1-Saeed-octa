@@ -36,16 +36,18 @@ export function bindPerformancePanel(meter, i18n) {
     meter.reset();
     refresh();
   };
-  el('perf-export').onclick = () => {
-    const data = meter.snapshot(__APP_VERSION__);
-    const file = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'OCTAFALL_' + data.version + '_FPS.json';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  el('perf-export').onclick = async (e) => {
+    const text = JSON.stringify(meter.snapshot(__APP_VERSION__), null, 2), button = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = i18n.t('perfCopied');
+      setTimeout(() => { button.textContent = i18n.t('perfSave'); }, 1800);
+    } catch {
+      // clipboard blocked: show the text so it can be selected by hand
+      const box = document.createElement('textarea');
+      box.readOnly = true; box.value = text; box.className = 'perf-text';
+      panel.querySelector('.perf-text')?.remove();
+      button.before(box); box.select();
+    }
   };
 }

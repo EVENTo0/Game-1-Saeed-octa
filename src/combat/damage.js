@@ -16,6 +16,8 @@ export class Health {
     return applied;
   }
   reset() { this.value = this.max; this.alive = true; }
+  /** Back from zero, at `value` health. */
+  revive(value) { this.value = Math.min(this.max, value); this.alive = true; }
   get ratio() { return this.value / this.max; }
 }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../core/config.js';
 import { raycastBoxes, pointInsideBoxes } from '../world/collision.js';
 import { damp } from '../core/mathx.js';
+import { shoulderPoint } from '../combat/aimRay.js';
 
 /**
  * Over-the-shoulder chase camera. Pulls in when geometry would clip, which is
@@ -12,6 +13,7 @@ export class ThirdPersonCamera {
     this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, aspect, 0.15, 1100);   // far enough for the mountain ring
     this.distance = CONFIG.camera.distance;
     this.currentDist = this.distance;
+    this.shoulder = CONFIG.camera.shoulder;
     this.shake = 0;
     this._target = new THREE.Vector3();
   }
@@ -31,17 +33,17 @@ export class ThirdPersonCamera {
     this.camera.fov = damp(this.camera.fov, wantFov, 10, dt);
     this.camera.updateProjectionMatrix();
 
-    const focusY = fpp && !scoped ? player.pos.y + player.height * 0.93
-      : player.pos.y + player.height * (player.crouching ? 1.05 : 0.95);
-    const shoulder = this.eyeMode ? 0 : aiming ? C.shoulder : C.shoulder * 0.55;
-    const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
-    // right vector for the shoulder offset
-    const rx = cos, rz = -sin;
-    const focus = this._target.set(
-      player.pos.x + rx * shoulder,
-      focusY,
-      player.pos.z + rz * shoulder,
-    );
+    // Swing between the hip and aiming shoulder smoothly, and tuck in when a
+    // wall on that side would put the view through it.
+    let side = aiming ? C.aimShoulder : C.shoulder;
+    if (player.inPlane || player.vehicle || player.dropping) side = 0.4;
+    const head = { x: player.pos.x, y: player.pos.y + player.height - C.headDrop, z: player.pos.z };
+    const right = { x: Math.cos(player.yaw), y: 0, z: -Math.sin(player.yaw) };
+    const wall = raycastBoxes(head, right, colliders, side + 0.3);
+    if (wall.hit) side = Math.max(0.05, wall.distance - 0.3);
+    this.shoulder = damp(this.shoulder, side, side < this.shoulder && wall.hit ? 30 : 12, dt);
+    const at = shoulderPoint(player, this.shoulder, this.eyeMode);
+    const focus = this._target.set(at.x, at.y, at.z);
 
     const cp = Math.cos(player.pitch);
     const back = {
@@ -85,13 +87,10 @@ export class ThirdPersonCamera {
       this.shake = Math.max(0, this.shake - dt * 3.2);
     }
     this.camera.position.set(px, py, pz);
-    if (this.eyeMode) {
-      // first person (or through the scope): look exactly along the aim direction
-      const a = player.aimDir();
-      this.camera.lookAt(px + a.x * 10, py + a.y * 10, pz + a.z * 10);
-    } else {
-      this.camera.lookAt(focus.x, focus.y + 0.25, focus.z);
-    }
+    // Look exactly along the aim, in every mode: the middle of the screen is
+    // where shots go (see combat/aimRay.js).
+    const a = player.aimDir();
+    this.camera.lookAt(px + a.x * 10, py + a.y * 10, pz + a.z * 10);
   }
   resize(aspect) {
     this.camera.aspect = aspect;

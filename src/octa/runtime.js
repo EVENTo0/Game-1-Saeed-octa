@@ -117,6 +117,7 @@ export class OctaRuntime {
 
   /** Nobody can be hurt in the moment after a respawn. */
   get protected() { return this._protect > 0; }
+  protect(seconds) { this._protect = Math.max(this._protect, seconds); }
 
   // ------------------------------------------------------------ rules
   /** Clash: a death queues a respawn instead of ending the match. */
@@ -143,7 +144,7 @@ export class OctaRuntime {
     const s = pickSpawn(this.points, g.bots.filter((b) => b.alive).map((b) => b.pos), g.rng);
     p.health.reset(); p.cancelHeal();
     if (p.vehicle) p.vehicle.driver = null;
-    p.grounded = true; p.crouching = false; p.dropping = false; p.vehicle = null;
+    p.grounded = true; p.crouching = false; p.dropping = false; p.vehicle = null; p.slideTime = 0; p.climb = null;
     this._place(p, s);
     p.yaw = Math.atan2(-(c.x - s.x), -(c.z - s.z)); p.pitch = 0;
     for (const w of keep.slots) { w.mag = w.def.magSize; w.reserve = Math.max(w.reserve, w.def.magSize * 2); w.reloadTimer = 0; }
@@ -171,7 +172,7 @@ export class OctaRuntime {
     const g = this.game, p = g.player;
     this._protect = Math.max(0, this._protect - dt);
     this.power.update(dt);
-    const grounded = p.alive && !p.inPlane && !p.dropping && !p.vehicle;
+    const grounded = p.canAct && !p.vehicle;
     if (input.power && grounded) this.use();
     for (const [id, t] of this.revealed) { if (t - dt <= 0) this.revealed.delete(id); else this.revealed.set(id, t - dt); }
     this._updateStar(dt, !p.inPlane && !p.dropping);
@@ -273,7 +274,7 @@ export class OctaRuntime {
       }
     } else if (ev === 'faded') g.hud.toast(g.i18n.t('starFaded'));
     if (S.state !== 'landed') return;
-    if (S.inReach(p.pos) && !p.vehicle) {
+    if (S.inReach(p.pos) && !p.vehicle && !p.downed) {
       S.take();
       const up = this.power.addStar();
       p.health.heal(25);

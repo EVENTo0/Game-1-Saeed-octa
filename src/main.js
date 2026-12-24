@@ -1,3 +1,4 @@
+import { LEVELS } from './core/levels.js';
 import {bindPerformancePanel} from './ui/performance.js';
 import {SessionPerformance} from './meta/frameMeter.js';
 import { Teaser,beats,duration } from './ui/teaser.js';
@@ -292,8 +293,9 @@ function renderLobby() {
 function renderMode() {
   const clash = prefs.mode === 'clash';
   for (const b of $('mode-pick').children) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
-  $('mode-sub').textContent = i18n.t(clash ? 'modeClashSub' : 'modeSolo');
+  $('mode-sub').textContent = i18n.t({ clash: 'modeClashSub', duo: 'modeDuoSub' }[prefs.mode] ?? 'modeSolo');
   $('clash-card').hidden = !clash;
+  $('duo-card').hidden = prefs.mode !== 'duo';
   $('drop-card').hidden = clash;
   for (const b of document.querySelectorAll('#power-pick [data-power]')) {
     b.setAttribute('aria-pressed', String(b.dataset.power === prefs.power));
@@ -442,7 +444,7 @@ function startMatch() {
   canvas.classList.remove('desat');
   $('confetti').replaceChildren();
   // story errands always run on the full island
-  const mode = signalRun || coffee ? 'fall' : prefs.mode;
+  const mode = signalRun || (coffee && prefs.mode === 'clash') ? 'fall' : prefs.mode;
   const power = prefs.power;
   game.startMatch(signalRun?{drop:{x:-158,z:-166},ground:true,signal:true,coffee:true,power}:{ drop: dropPoint, route: game.route, coffee, mode, power });
   if (mode === 'clash') hud.titleCard(i18n.t('clashTitle'), i18n.t('modeClashSub'));
@@ -614,6 +616,7 @@ function applySetting(k, v) {
     case 'volume': audio.setVolume(v); break;
     case 'music': music.setVolume(v); break;
     case 'sky': game.weather = v; break;
+    case 'level': game.level = LEVELS[v]; break;
     default: break;
   }
 }
@@ -723,7 +726,11 @@ const coach = {
       if (Math.abs(p.yaw - this.yaw0) > 0.6) { this.stage = 'fire'; this.shots0 = game.stats.shots; }
     } else if (this.stage === 'fire') {
       hud.hint(this.key('hintFire'));
-      if (game.stats.shots > this.shots0) { hud.hint(''); profile.completeTutorial(); this.stage = 'power'; }
+      if (game.stats.shots > this.shots0) { hud.hint(''); profile.completeTutorial(); this.stage = 'slide'; this.slid = false; this.timer = 0; }
+    } else if (this.stage === 'slide') {
+      hud.hint(this.key('hintSlide'));
+      this.timer += dt;
+      if (this.slid || this.timer > 40) this.stage = 'power';
     } else if (this.stage === 'power') {
       // the last lesson waits until OCTA has actually charged
       hud.hint(game.octaRun.power.ready ? this.key('hintPower') : '');
@@ -731,6 +738,8 @@ const coach = {
     }
   },
 };
+
+for (const ev of ['player:slide', 'player:climb']) game.events.on(ev, () => { coach.slid = true; });
 
 // ------------------------------------------------------------------ loop
 let last = performance.now();

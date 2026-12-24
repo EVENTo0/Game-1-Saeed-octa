@@ -3,22 +3,21 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { getSharedTextures } from '../world/textures.js';
+import { buildHumanoid, disposeHumanoidMaterials } from './humanoid.js';
 
 /**
- * Placeholder low-poly characters, built from primitives at runtime (zero asset
- * download, ~300 tris each). They expose the SAME rig part names a real GLB
- * skeleton would, so `Animator` keeps working when art is swapped in later —
- * see ARCHITECTURE.md "Replacing placeholder characters".
+ * The cast: Saeed, Meera, the rivals, Uncle Mansour and OCTA, all built in code
+ * at runtime. Fighters share the jointed body in humanoid.js.
  */
 
 export const PALETTE = {
-  armor: 0x3a3452,
+  armor: 0x2e3350,
   armorLight: 0x3a3055,
   purple: 0x8250ff,
   purpleLight: 0x9b7bff,
   gold: 0xe8bd47,
   skin: 0xb07a4e,
-  cloth: 0x463d63,
+  cloth: 0x4a5270,
   octa: 0x8b4cf0,
   visor: 0x39e0d0,
 };
@@ -74,6 +73,7 @@ function getFamilyMaterials() {
   return familyMaterials;
 }
 export function clearCharacterMaterials() {
+  disposeHumanoidMaterials();
   if (!familyMaterials) return;
   Object.values(familyMaterials).forEach((m) => m.dispose());
   familyMaterials = null;
@@ -98,170 +98,6 @@ function part(geo, material, x, y, z) {
   m.position.set(x, y, z);
   m.castShadow = true;
   return m;
-}
-
-/**
- * @param {{primary?:number, accent?:number, cloth?:number, emblem?:boolean, scale?:number}} opts
- * @returns {{root:THREE.Group, rig:Record<string,THREE.Object3D>, dispose:Function}}
- */
-export function buildHumanoid(opts = {}) {
-  const primary = opts.primary ?? PALETTE.armor;
-  const accent = opts.accent ?? PALETTE.purple;
-  const gold = opts.gold ?? PALETTE.gold;
-  const cloth = opts.cloth ?? PALETTE.cloth;
-
-  const root = new THREE.Group();
-  const mArmor = mat(primary, { family: 'hard' });
-  const mAccent = mat(accent, { family: 'hard' });
-  const mGold = mat(gold, { family: 'hard' });
-  const mSkin = mat(PALETTE.skin, { family: 'soft' });
-  const mCloth = mat(cloth, { family: 'soft' });
-  const mRubber = mat(0x26242e, { family: 'hard' });
-  // the visor glows, so it stays unlit and emissive
-  const mVisor = new THREE.MeshStandardMaterial({
-    color: opts.visor ?? PALETTE.visor,
-    emissive: new THREE.Color(opts.visor ?? PALETTE.visor),
-    emissiveIntensity: 1.4, roughness: 0.15, metalness: 0.1,
-  });
-  const materials = [mArmor, mAccent, mGold, mSkin, mCloth, mVisor, mRubber];
-
-  // hips -> spine -> chest -> head, arms and legs hang off spine/hips.
-  // v2.2 body: capsule limbs, a shaped torso, helmet, plate carrier and a
-  // backpack. Same rig node names as before, so animation is unchanged.
-  const hips = new THREE.Group(); hips.position.y = 0.92; root.add(hips);
-  const spine = new THREE.Group(); hips.add(spine);
-  const cap = (r, len, m, x, y, z, sx = 1, sz = 1) => {
-    const mesh = part(new THREE.CapsuleGeometry(r, len, 3, 10), m, x, y, z);
-    mesh.scale.set(sx, 1, sz);
-    return mesh;
-  };
-  const ball = (r, m, x, y, z, sx = 1, sy = 1, sz = 1) => {
-    const mesh = part(new THREE.SphereGeometry(r, 12, 8), m, x, y, z);
-    mesh.scale.set(sx, sy, sz);
-    return mesh;
-  };
-
-  // pelvis and torso
-  spine.add(part(RB(0.36, 0.2, 0.24), mCloth, 0, 0.06, 0));                    // pelvis
-  spine.add(cap(0.19, 0.26, mCloth, 0, 0.38, 0, 1.28, 0.78));                  // shirt torso
-  // plate carrier: front and back plates, side cummerbund, shoulder straps
-  spine.add(part(RB(0.42, 0.36, 0.07), mArmor, 0, 0.42, 0.135));
-  spine.add(part(RB(0.42, 0.38, 0.07), mArmor, 0, 0.43, -0.13));
-  spine.add(part(RB(0.47, 0.16, 0.3), mArmor, 0, 0.3, 0));
-  for (const sx of [-0.13, 0.13]) spine.add(part(RB(0.07, 0.05, 0.3), mArmor, sx, 0.62, 0));
-  // magazine pouches and radio
-  for (let i = -1; i <= 1; i++) spine.add(part(RB(0.1, 0.13, 0.06), mRubber, i * 0.12, 0.33, 0.18));
-  spine.add(part(RB(0.06, 0.14, 0.06), mRubber, -0.2, 0.5, 0.15));
-  spine.add(part(RB(0.44, 0.04, 0.32), mGold, 0, 0.215, 0));                  // trim
-  spine.add(part(RB(0.4, 0.07, 0.27), mRubber, 0, 0.12, 0));                  // belt
-  // backpack with a bedroll on top: the silhouette that reads "battle royale"
-  spine.add(part(RB(0.34, 0.4, 0.17), mAccent, 0, 0.42, -0.25));
-  spine.add(part(RB(0.26, 0.16, 0.08), mCloth, 0, 0.33, -0.36));
-  const roll = part(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 10), mCloth, 0, 0.67, -0.25);
-  roll.rotation.z = Math.PI / 2; spine.add(roll);
-  // shoulders
-  spine.add(ball(0.1, mAccent, -0.29, 0.6, 0, 1.15, 0.85, 1.1));
-  spine.add(ball(0.1, mAccent, 0.29, 0.6, 0, 1.15, 0.85, 1.1));
-  // neck
-  spine.add(cap(0.06, 0.06, mSkin, 0, 0.71, 0));
-
-  const head = new THREE.Group(); head.position.y = 0.8; spine.add(head);
-  head.add(ball(0.125, mSkin, 0, 0.02, 0, 0.95, 1.08, 1));                    // head
-  head.add(ball(0.055, mSkin, 0, -0.06, 0.08, 1.1, 0.8, 0.9));               // jaw
-  // shemagh round the neck and lower face
-  head.add(part(new THREE.CylinderGeometry(0.115, 0.13, 0.1, 12), mCloth, 0, -0.09, 0));
-  // helmet: shell, brim and side rails
-  head.add(part(new THREE.SphereGeometry(0.152, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mArmor, 0, 0.04, -0.005));
-  head.add(part(new THREE.CylinderGeometry(0.158, 0.158, 0.035, 14), mArmor, 0, 0.045, -0.005));
-  for (const sx of [-1, 1]) head.add(part(RB(0.02, 0.05, 0.16), mRubber, sx * 0.152, 0.07, 0));
-  // The copper falcon. A broad visor and wing-shaped gold trim give the
-  // hero a readable silhouette even at phone resolution.
-  if(opts.emblem!==false){
-    head.scale.setScalar(1.24);
-    head.add(part(RB(.316,.147,.115),mRubber,0,.027,.104));
-    head.add(part(RB(.258,.095,.125),mArmor,0,-.056,.086));
-    for(const side of [-1,1]){
-      const lens=part(RB(.110,.040,.025),mVisor,side*.07,.028,.165);
-      lens.rotation.z=side*.22;head.add(lens);
-      const brow=part(RB(.17,.023,.04),mGold,side*.073,.083,.151);
-      brow.rotation.z=side*.19;head.add(brow);
-      const wing=part(RB(.048,.139,.09),mAccent,side*.156,.105,-.01);
-      wing.rotation.z=-side*.36;head.add(wing);
-      head.add(ball(.05,mGold,side*.159,.011,.012,.52,1,1));
-      head.add(ball(.034,mRubber,side*.175,.011,.012,.54,1,1));
-      const plate=part(RB(.22,.055,.083),mAccent,side*.11,.54,.175);
-      plate.rotation.z=side*.47;spine.add(plate);
-      const line=part(RB(.19,.013,.045),mGold,side*.115,.49,.19);
-      line.rotation.z=side*.47;spine.add(line);
-      for(let j=0;j<3;j++)head.add(part(RB(.011,.043,.013),mRubber,side*(.021+j*.022),-.058,.148));
-    }
-    const crest=part(new THREE.OctahedronGeometry(.063),mGold,0,.128,.122);
-    crest.scale.set(.53,1,.59);head.add(crest);
-    head.add(part(RB(.039,.035,.21),mGold,0,.184,-.01));
-    const jewel=part(new THREE.OctahedronGeometry(.058),mGold,0,.48,.21);
-    jewel.scale.z=.45;spine.add(jewel);
-    spine.add(part(RB(.15,.15,.025),mGold,0,.46,-.348));
-    spine.add(part(RB(.113,.113,.026),mArmor,0,.46,-.352));
-    spine.add(part(new THREE.OctahedronGeometry(.05),mVisor,0,.46,-.37));
-    const wrap=ball(.163,mAccent,0,.69,.01,1.4,.47,1.2);wrap.rotation.z=.1;spine.add(wrap);
-  }else{
-    head.add(part(RB(.25,.067,.05),mRubber,0,.03,.105));
-    head.add(part(RB(.195,.024,.024),mVisor,0,.03,.135));
-  }
-
-  // Arms: sleeve, forearm, glove; pivot at the shoulder.
-  const buildArm = (side) => {
-    const g = new THREE.Group();
-    g.position.set(side * 0.33, 0.6, 0);
-    g.add(cap(0.068, 0.16, mCloth, 0, -0.14, 0));
-    g.add(part(RB(0.15, 0.1, 0.15), mAccent, 0, -0.07, 0));                  // upper arm guard
-    g.add(cap(0.058, 0.18, mCloth, 0, -0.37, 0));
-    g.add(part(new THREE.CylinderGeometry(0.066, 0.066, 0.05, 10), mGold, 0, -0.475, 0));   // cuff
-    g.add(ball(0.062, mRubber, 0, -0.545, 0.01, 1, 1.15, 1.1));              // glove
-    spine.add(g);
-    return g;
-  };
-  const armL = buildArm(-1);
-  const armR = buildArm(1);
-
-  // Legs: thigh, knee pad, shin, boot; pivot at the hip.
-  const buildLeg = (side) => {
-    const g = new THREE.Group();
-    g.position.set(side * 0.12, 0, 0);
-    g.add(cap(0.088, 0.2, mCloth, 0, -0.18, 0));
-    g.add(part(RB(0.06, 0.12, 0.13), mRubber, side * 0.085, -0.2, 0.02));    // thigh pocket
-    g.add(cap(0.072, 0.2, mCloth, 0, -0.45, 0));
-    g.add(ball(0.07, mArmor, 0, -0.32, 0.055, 1.05, 1.05, 0.7));             // knee pad
-    g.add(part(RB(0.15, 0.12, 0.26), mRubber, 0, -0.615, 0.035));            // boot
-    g.add(part(RB(0.155, 0.035, 0.27), mArmor, 0, -0.665, 0.035));           // sole
-    hips.add(g);
-    return g;
-  };
-  const legL = buildLeg(-1);
-  const legR = buildLeg(1);
-
-  // Weapon socket on the right hand. The arm hangs down the -Y axis, so the
-  // socket is rotated a quarter turn: a weapon modelled pointing down its own
-  // +Z then points wherever the arm points.
-  const weaponSocket = new THREE.Group();
-  weaponSocket.position.set(0, -0.56, 0.05);
-  weaponSocket.rotation.x = Math.PI / 2;
-  armR.add(weaponSocket);
-
-  const scale = opts.scale ?? 1;
-  root.scale.setScalar(scale);
-
-  compactRig({ hips, spine, head, armL, armR, legL, legR });
-
-  return {
-    root,
-    rig: { hips, spine, head, armL, armR, legL, legR, weaponSocket },
-    materials,
-    dispose() {
-      root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-      materials.forEach((m) => m.dispose());
-    },
-  };
 }
 
 /**
@@ -317,7 +153,15 @@ export function buildSaeed(skin = null) {
   return buildHumanoid({
     primary: skin?.primary ?? PALETTE.armor, accent: skin?.accent ?? PALETTE.purple,
     gold: skin?.gold ?? PALETTE.gold, cloth: skin?.cloth ?? PALETTE.cloth,
-    visor: skin?.visor, emblem: true,
+    visor: skin?.visor ?? PALETTE.visor, head: 'falcon', textures: getSharedTextures(CHAR_QUALITY).maps,
+  });
+}
+
+/** Meera, the Duo teammate: teal scarf and visor, so she never reads as a rival. */
+export function buildMeera() {
+  return buildHumanoid({
+    primary: 0x3d5a66, accent: 0x1fae9f, gold: 0xf1d79a, cloth: 0x2c3f4d, visor: 0x7dffe9,
+    head: 'shemagh', pack: 1, scale: 0.97, textures: getSharedTextures(CHAR_QUALITY).maps,
   });
 }
 
@@ -381,9 +225,10 @@ const BOT_SKINS = [
   { primary: 0x4a3b5c, accent: 0x7a5aa0, gold: 0xc4a0e0, cloth: 0x3a2f48 },
   { primary: 0x5a5a48, accent: 0x8a8a5a, gold: 0xd0d0a0, cloth: 0x484838 },
 ];
+const HEADS = ['helmet', 'shemagh', 'cap'];
 export function buildBotModel(index) {
   const skin = BOT_SKINS[index % BOT_SKINS.length];
-  return buildHumanoid({ ...skin, emblem: false, visor: 0xff5a4a });
+  return buildHumanoid({ ...skin, visor: 0xff5a4a, head: HEADS[index % 3], pack: (index * 2 + 1) % 3, textures: getSharedTextures(CHAR_QUALITY).maps });
 }
 
 /** Mansour has a civilian thobe, ghutra and brass serving dallah. */

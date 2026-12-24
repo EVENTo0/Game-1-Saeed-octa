@@ -16,6 +16,7 @@ export const TABS = [
     { k: 'showFps', type: 'toggle' },
   ] },
   { id: 'controls', items: [
+    { k: 'level', type: 'seg' },
     { k: 'sensitivity', type: 'range', pct: true },
     { k: 'adsSensitivity', type: 'range', pct: true },
     { k: 'scopeSensitivity', type: 'range', pct: true },
