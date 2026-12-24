@@ -22,6 +22,8 @@ import { traceShot, spreadDir } from '../combat/hitscan.js';
 import { computeAimAssist, viewFromPlayer } from '../combat/aimAssist.js';
 import { Duo, bodyAngle } from '../octa/duo.js';
 import { LEVELS } from './levels.js';
+import { fighterTarget } from '../combat/hitZones.js';
+import { recoilKick } from '../weapons/weapons.js';
 import { shoulderPoint, crosshairPoint, convergedDir } from '../combat/aimRay.js';
 import { haptics } from '../ui/haptics.js';
 import { botShotDamage } from '../combat/botFire.js';
@@ -98,12 +100,17 @@ export class Game {
     this._landedAt = 0;
     this._lastKillAt = -99;
     this._streak = 0;
+    this._recoil = { pitch: 0, yaw: 0 };
+    this._steps = {};
+    this.noises = [];
     this._proj = new THREE.Vector3();
     this.skin = null;
     this.route = null;
     this.planeT = 0;
     this.cinematic = null;      // { pos, look } for story shots
     this.timeScale = 1;         // slow motion on defeat
+    this.saver = 0; this.fogScale = 1; this.autoSmooth = true;
+    this._recoil = { pitch: 0, yaw: 0 }; this._steps = {}; this.noises = [];
     this.dropTarget = null;
     this.pixelRatioMax = this._pixelCap(quality);
     this.pixelRatio = this.pixelRatioMax;
@@ -118,7 +125,7 @@ export class Game {
     return {
       shots: 0, hits: 0, damage: 0, kills: 0, placement: 0, time: 0, won: false, killer: null,
       coffee: false, grenadeKills: 0, driven: 0, airdrops: 0,
-      powers: 0, stars: 0, revives: 0, mode: 'fall',
+      powers: 0, stars: 0, revives: 0, headshots: 0, headKills: 0, upgrades: 0, mode: 'fall',
     };
   }
 
@@ -163,6 +170,7 @@ export class Game {
   setQuality(name) {
     const q = QUALITY[name] ?? QUALITY.med;
     this.quality = name;
+    this.saver = 0; this._slow = 0; this.fogScale = 1; this._frame = 0;
     this.pixelRatioMax = this._pixelCap(name);
     this.pixelRatio = this.pixelRatioMax;
     this.renderer.setPixelRatio(this.pixelRatio);
@@ -750,7 +758,7 @@ export class Game {
     if (item.type === 'weapon') {
       const d = WEAPONS[item.weaponId];
       if (!d) return this.i18n.t(String(item.weaponId).toLowerCase());   // GRENADE, BUGGY
-      return lang === 'ar' ? d.nameAr : d.nameEn;
+      return (lang === 'ar' ? d.nameAr : d.nameEn) + (item.level > 1 ? ` ${'I'.repeat(item.level)}` : '');
     }
     if (item.type === 'medkit') return this.i18n.t('medkit');
     if (item.type === 'armor') return this.i18n.t('armor');
@@ -845,6 +853,8 @@ export class Game {
     // --- weapon ---
     const w = this.player.inventory.weapon;
     if (w) w.update(dt);
+    this._settleRecoil(dt);
+    this._footsteps(dt);
     if (input.weapon === 1) this._switchWeapon(0);
     if (input.weapon === 2) this._switchWeapon(1);
     if (input.swap) this._switchWeapon((this.player.inventory.active + 1) % Math.max(1, this.player.inventory.slots.length));
@@ -889,7 +899,8 @@ export class Game {
     if (this.autoPickup && nl && !interact && this.matchTime - this._autoAt > 0.25) {
       const inv = p.inventory;
       const supply = ['ammo', 'medkit', 'armor', 'grenade', 'dallah'].includes(nl.type);
-      if (supply || (nl.type === 'weapon' && inv.slots.length < inv.maxSlots && !inv.slots.some((x) => x.id === nl.weaponId))) {
+      if (supply || (nl.type === 'weapon' && (inv.slots.some((x) => x.id === nl.weaponId && x.level < 3)
+        || (inv.slots.length < inv.maxSlots && !inv.slots.some((x) => x.id === nl.weaponId))))) {
         this._autoAt = this.matchTime;
         this._pickup(nl);
       }
@@ -1004,6 +1015,7 @@ export class Game {
   }
 
   _updateVisualsOnly(dt) {
+    if (this.state === MatchState.WON && this.timeScale < 1) this.timeScale = Math.min(1, this.timeScale + dt * 1.6);
     // player model
     const p = this.player;
     const root = this.playerView.root;
@@ -1063,8 +1075,9 @@ export class Game {
     // Fog thins with altitude so the map is readable from the plane and the fall.
     const q = QUALITY[this.quality] ?? QUALITY.med;
     const lift = Math.max(0, this.cam.camera.position.y - 12);
-    this.scene.fog.near = q.fogNear + lift * 1.2;
-    this.scene.fog.far = q.fogFar + lift * 2.4;
+    const fk = this.fogScale ?? 1;
+    this.scene.fog.near = q.fogNear * fk + lift * 1.2;
+    this.scene.fog.far = q.fogFar * fk + lift * 2.4;
     const chute = this.parachute.root;
     chute.visible = p.dropping && p.chute;
     if (chute.visible) {
@@ -1104,6 +1117,10 @@ export class Game {
       const shadow = camDist < 40;
       if (bv.shadow !== shadow) { bv.shadow = shadow; bv.view.root.traverse((o) => { if (o.isMesh) o.castShadow = shadow; }); }
       bv.view.root.rotation.y = bot.yaw + Math.PI;
+      // far or hidden rivals animate at a third of the rate
+      bv.wait = (bv.wait ?? i % 3) + 1; bv.dt = (bv.dt ?? 0) + dt;
+      if (bv.wait % 3 && (camDist > 55 || !bv.view.root.visible)) return;
+      const step = Math.min(0.2, bv.dt); bv.dt = 0;
       const st = resolveState({
         alive: bot.alive, reloading: bot.weapon.reloading, firing: false,
         grounded: true, crouching: false,
@@ -1111,7 +1128,7 @@ export class Game {
         speed: bot.moving ? Math.hypot(bot.vel.x, bot.vel.z) : 0,
       });
       if (bv.anim.oneShot <= 0) bv.anim.play(st);
-      bv.anim.update(dt, { speed: Math.hypot(bot.vel.x, bot.vel.z), aiming: st === AnimState.AIM, armed: true, pitch: this._botPitch(bot), moveAngle: bodyAngle(bot) });
+      bv.anim.update(step, { speed: Math.hypot(bot.vel.x, bot.vel.z), aiming: st === AnimState.AIM, armed: true, pitch: this._botPitch(bot), moveAngle: bodyAngle(bot) });
     });
 
     // OCTA companion: floats at Saeed's shoulder, bobs, celebrates
@@ -1300,7 +1317,7 @@ export class Game {
     const targets = this._targets();
     const aim = p.aimDir();
     const baseDir = convergedDir(origin, crosshairPoint(this.aimOrigin(), aim, this.colliders, targets), aim);
-    const spread = w.spreadFor(p.aiming);
+    const spread = this.shotSpread();
     const muzzle = this._muzzleWorldPos();
 
     this.stats.shots += 1;
@@ -1310,7 +1327,10 @@ export class Game {
     this.effects.muzzleFlash(muzzle, def.class === 'shotgun' ? 1.4 : 1);
     this.cam.addShake(def.class === 'marksman' ? 0.55 : def.class === 'shotgun' ? 0.4 : 0.18);
     this.playerAnim.play(AnimState.FIRE);
-    p.pitch = Math.min(CONFIG.camera.maxPitch, p.pitch + def.recoil * (p.aiming ? 0.6 : 1));
+    const kick = recoilKick(def, w.burst), soft = (p.aiming ? 0.6 : 1) * (p.crouching ? 0.75 : 1);
+    this._recoil.pitch += kick.pitch * soft; this._recoil.yaw += kick.yaw * soft;
+    p.pitch = Math.min(CONFIG.camera.maxPitch, p.pitch + kick.pitch * soft); p.yaw += kick.yaw * soft;
+    this._noise(p.pos, 'mine');
 
     for (let i = 0; i < def.pellets; i++) {
       const dir = spreadDir(baseDir, spread, this.rng);
@@ -1318,7 +1338,7 @@ export class Game {
       this.effects.tracer(muzzle, hit.point);
       if (hit.kind === 'actor') {
         const bot = this.bots.find((b) => b.id === hit.targetId);
-        if (bot) this._damageBot(bot, hit.damage, hit.point, w.id);
+        if (bot) this._damageBot(bot, hit.damage, hit.point, w.id, hit.zone);
         this.effects.impact(hit.point, true);
         connected = true;
       } else if (hit.kind === 'world') {
@@ -1326,6 +1346,48 @@ export class Game {
       }
     }
     if (connected) this.stats.hits += 1;
+  }
+
+  /** The cone the next shot is drawn from; the crosshair shows exactly this. */
+  shotSpread() {
+    const p = this.player, w = p.inventory.weapon;
+    return w ? w.spreadFor(p.aiming, { move: Math.min(1, p.speed / CONFIG.player.runSpeed), air: !p.grounded, low: p.crouching && !p.sliding }) : 0;
+  }
+  /** Let go of the trigger and the barrel comes most of the way back by itself. */
+  _settleRecoil(dt) {
+    const r = this._recoil, w = this.player.inventory.weapon;
+    if (!w || w.idle < w.shotInterval + 0.04) return;      // still firing
+    const k = 1 - Math.exp(-9 * dt), dp = r.pitch * k, dy = r.yaw * k;
+    r.pitch -= dp; r.yaw -= dy;
+    this.player.pitch -= dp * 0.7; this.player.yaw -= dy * 0.7;
+  }
+
+  /** Pan and front/back of a point as Saeed hears it. */
+  _heard(pos, play) {
+    const a = this._screenAngleTo(pos);
+    this.audio.at(Math.sin(a) * 0.85, Math.cos(a) < -0.25, play);
+  }
+  /** Something audible happened: the compass shows it for a moment. */
+  _noise(pos, kind) {
+    if (kind === 'mine') return;
+    this.noises = this.noises.filter((n) => this.time - n.t < 1.1).slice(-7);
+    this.noises.push({ x: pos.x, z: pos.z, kind, t: this.time });
+  }
+  _footsteps(dt) {
+    const p = this.player;
+    const tread = (a, speed, id) => {
+      const s = (this._steps[id] ?? 0) + speed * dt;
+      this._steps[id] = s % 2.1;
+      return s >= 2.1;
+    };
+    if (p.grounded && !p.vehicle && !p.sliding && !p.crouching && p.speed > 1 && tread(p, p.speed, 'me')) this.audio.step(p.speed > 5 ? 0.32 : 0.16);
+    for (const b of this.bots) {
+      if (!b.alive || !b.moving) continue;
+      const d = Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z), v = Math.hypot(b.vel.x, b.vel.z);
+      if (d > 26 || v < 1.5 || !tread(b, v, b.id)) continue;
+      this._heard(b.pos, (s) => s.step(1.25 * (1 - d / 28)));
+      if (!b.visibleToPlayer) this._noise(b.pos, 'step');
+    }
   }
 
   /** Start of the ray through the middle of the screen. */
@@ -1345,12 +1407,13 @@ export class Game {
     this._shotTargets.length = 0;
     for (const b of this.bots) {
       if (!b.alive) continue;
-      this._shotTargets.push({ id: b.id, center: b.chest, radius: 0.62, alive: true });
+      this._shotTargets.push(fighterTarget(b));
     }
     return this._shotTargets;
   }
 
-  _damageBot(bot, amount, point = null, weaponId = null) {
+  _damageBot(bot, amount, point = null, weaponId = null, zone = 'body') {
+    const head = zone === 'head';
     const before = bot.alive;
     const hpBefore = bot.health.value;
     bot.health.damage(amount, this.time);
@@ -1360,9 +1423,9 @@ export class Game {
     const killed = before && !bot.alive;
     const at = point ?? bot.chest;
     const scr = this._toScreen(at);
-    if (scr) this.hud.damageNumber(scr.x, scr.y, dealt, killed);
-    this.hud.markHit(killed);
-    this.audio.hit(true);
+    if (scr) this.hud.damageNumber(scr.x, scr.y, dealt, killed, head);
+    this.hud.markHit(killed, head);
+    if (head) { this.audio.headshot(); this.stats.headshots += 1; } else this.audio.hit(true);
     haptics.hitDealt();
     // being shot at pulls the bot's attention even if it did not see the shooter
     bot.lastKnown = { x: this.player.pos.x, z: this.player.pos.z };
@@ -1371,7 +1434,8 @@ export class Game {
       this.player.kills += 1;
       this.stats.kills = this.player.kills;
       this.octaRun.onKill();
-      this._onBotDeath(bot, 'player', weaponId);
+      if (head) this.stats.headKills += 1;
+      this._onBotDeath(bot, 'player', weaponId, null, head);
     }
     return killed;
   }
@@ -1390,17 +1454,17 @@ export class Game {
 
   botName(bot) { return bot ? this.i18n.t(`bot_${bot.name}`) : ''; }
 
-  _onBotDeath(bot, cause, weaponId = null, killer = null) {
+  _onBotDeath(bot, cause, weaponId = null, killer = null, head = false) {
     if (bot === this.duo.mate) { this.duo.mateDown(killer); return; }
     const t = (k) => this.i18n.t(k);
     const name = this.botName(bot);
     if (cause === 'player') {
       const wname = weaponId ? this.lootLabel({ type: 'weapon', weaponId }) : '';
-      this.hud.killFeed(t('saeed'), name, wname, true);
+      this.hud.killFeed(t('saeed'), name, head ? `${wname} ◎` : wname, true);
       // a kill inside 4s of the previous one extends the streak
       this._streak = this.matchTime - this._lastKillAt < 4 ? this._streak + 1 : 1;
       this._lastKillAt = this.matchTime;
-      const title = this._streak >= 3 ? t('tripleKill') : this._streak === 2 ? t('doubleKill') : t('elimination');
+      const title = this._streak >= 3 ? t('tripleKill') : this._streak === 2 ? t('doubleKill') : head ? t('headshot') : t('elimination');
       this.hud.banner(title, name);
       this.audio.pickup(); haptics.kill();
     } else if (cause === 'bot' && killer) {
@@ -1413,6 +1477,11 @@ export class Game {
     const i = this.bots.indexOf(bot);
     const bv = this.botViews[i];
     if (bv) bv.anim.play(AnimState.DEATH);
+    if (!this.octaRun.clash) {
+      const made = this.loot.dropFrom(bot.weapon.id, bot.pos.x, bot.pos.z, this.rng);
+      this._groundLoot(made);
+      this.lootView.sync(this.loot.items);
+    }
     this.octaRun.botDown(bot, cause === 'player' ? 'player' : killer?.id ?? null);
     this.events.emit('bot:death', { bot, cause });
   }
@@ -1443,7 +1512,8 @@ export class Game {
     if (ear < 90) {
       this.effects.muzzleFlash(new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z), 0.8);
       this.effects.tracer(muzzle, to);
-      this.audio.shot(def.class, ear);
+      this._heard(bot.pos, (s) => s.shot(def.class, ear));
+      if (!bot.visibleToPlayer) this._noise(bot.pos, 'shot');
     }
     if (!accurate || !rival.alive) return;
     rival.health.damage(botShotDamage(def, dist), this.time);
@@ -1457,7 +1527,8 @@ export class Game {
     const def = bot.weapon.def;
     const muzzle = { x: bot.pos.x, y: bot.pos.y + 1.4, z: bot.pos.z };
     this.effects.muzzleFlash(new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z), 0.8);
-    this.audio.shot(def.class, dist);
+    this._heard(bot.pos, (s) => s.shot(def.class, dist));
+    this._noise(bot.pos, 'shot');
     const to = accurate
       ? { x: p.pos.x, y: p.pos.y + p.height * 0.6, z: p.pos.z }
       : {
@@ -1491,9 +1562,10 @@ export class Game {
     this.audio.pickup();
     this.octaMood = 1.2;
     if (res.type === 'weapon') {
-      if (res.replaced) this.loot.dropWeapon(res.replaced, item.x + 0.8, item.z + 0.8);
+      if (res.replaced) this.loot.dropWeapon(res.replaced, item.x + 0.8, item.z + 0.8, res.replacedLevel);
       this._equipWeaponModel();
-      this.hud.toast(`${this.i18n.t('weaponFound')}: ${this.lootLabel(item)}`, 'kill');
+      if (res.upgraded) { this.audio.upgrade(); this.stats.upgrades += 1; this.hud.toast(`${this.lootLabel({ type: 'weapon', weaponId: item.weaponId, level: res.upgraded })} · ${this.i18n.t('upgraded')}`, 'kill'); }
+      else this.hud.toast(`${this.i18n.t('weaponFound')}: ${this.lootLabel(item)}`, 'kill');
     } else if (res.type === 'armor') {
       this.hud.toast(this.i18n.t('armorFound'), 'kill');
     } else if (res.type === 'ammo') {
@@ -1529,6 +1601,7 @@ export class Game {
     if (this.state !== MatchState.PLAYING) return;
     this.state = MatchState.WON;
     this.player.downed = false;
+    this.timeScale = 0.3;                         // the last shot lands in slow motion
     this.octaMood = 6;
     this.audio.victory();
     haptics.victory();
@@ -1576,6 +1649,13 @@ export class Game {
     if (this._resTimer < 1.5) return;
     this._resTimer = 0;
     let next = this.pixelRatio;
+    // Already as coarse as it may go and still slow: give up shadow detail
+    // first, then shadows. It never steps back up mid-session, so it cannot flicker.
+    this._slow = fps < 34 && this.pixelRatio <= 0.61 ? (this._slow ?? 0) + 1 : 0;
+    if (this._slow >= 3 && this.saver < 2 && this.autoSmooth !== false) {
+      this._slow = 0; this.saver += 1; this._applySaver();
+      this.hud.toast(this.i18n.t('smoothed'));
+    }
     if (fps < 42) next = Math.max(0.6, this.pixelRatio - 0.15);
     else if (fps > 56) next = Math.min(this.pixelRatioMax, this.pixelRatio + 0.1);
     if (Math.abs(next - this.pixelRatio) > 0.01) {
@@ -1584,10 +1664,24 @@ export class Game {
       this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     }
   }
+  _applySaver() {
+    const q = QUALITY[this.quality] ?? QUALITY.med;
+    this.fogScale = [1, 0.85, 0.7][this.saver];
+    this.sun.castShadow = q.shadows && this.saver < 2;
+  }
   pause() { if (this.state === MatchState.PLAYING) { this.state = MatchState.PAUSED; return true; } return false; }
   resume() { if (this.state === MatchState.PAUSED) { this.state = MatchState.PLAYING; return true; } return false; }
 
-  render() { if (!this.contextLost) this.renderer.render(this.scene, this.cam.camera); }
+  /** Shadows are redrawn every other frame: half the geometry, and nobody can tell. */
+  render() {
+    if (this.contextLost) return;
+    const sm = this.renderer.shadowMap;
+    this._frame = (this._frame ?? 0) + 1;
+    sm.autoUpdate = false;
+    sm.needsUpdate = this._frame < 3 || this._frame % (this.saver ? 4 : 2) === 0;
+    this.renderer.render(this.scene, this.cam.camera);
+    sm.autoUpdate = true;                 // the lobby and the rally share this renderer
+  }
   resize(w, h) {
     this.renderer.setSize(w, h, false);
     this.cam.resize(w / Math.max(1, h));

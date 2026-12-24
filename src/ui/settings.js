@@ -10,6 +10,7 @@ export const SCHEMA = {
   fpsCap: { def: 60, options: [30, 60, 0] },          // 0 = as fast as the screen allows
   brightness: { def: 1, min: 0.7, max: 1.4, step: 0.05 },
   showFps: { def: false },
+  autoSmooth: { def: true },
   camera: { def: 'tpp', options: ['tpp', 'fpp'] },    // third / first person
   sky: { def: 'auto', options: ['auto', 'dusk', 'night', 'day'] },
   // controls

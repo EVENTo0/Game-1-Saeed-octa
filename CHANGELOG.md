@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0 · Every Shot Counts
+
+- **Head shots.** A rival used to be one 1.2 m wide ball around the chest, so
+  the head was worth nothing and shots beside the body counted. Rivals now have
+  a head, a torso and legs that sit on the drawn model. A rifle head shot does
+  double damage, a marksman one is always enough, legs take 80%. Its own sound,
+  gold number, kill-feed mark, XP and daily challenge.
+- **Guns with character.** Each burst follows a learnable recoil pattern and
+  the barrel settles when you let go. Long bursts, running and jumping open the
+  shot cone, crouching tightens it, and the crosshair now draws that exact cone.
+- **Rivals drop their gear.** Everyone eliminated in The Fall and Duo leaves
+  their gun and a supply.
+- **Weapon levels.** Find a gun you already carry and it levels up, to III:
+  more damage and magazine, faster reload, less recoil. Picked up by itself.
+- **Hear the fight.** Shots and footsteps come from their own side, duller from
+  behind. The compass shows them too: red for gunfire, white for steps.
+- **Automatic smoothness.** If the phone stays under 34 FPS at the lowest render
+  scale, the game eases shadows, then drops them, and draws less distance.
+  Settings, Graphics. Shadows are also redrawn every other frame for everyone,
+  and distant rivals animate at a third of the rate.
+- **Effects.** Star-shaped muzzle flash, thin glowing tracers, dust where shots
+  land, and the last elimination in slow motion.
+- **Tests.** 13 new unit tests (255 in all) and a 10-check browser suite
+  (`npm run smoke:gunplay`).
+
 ## 1.1.0 · Two Against Nine
 
 - **Shots land on the crosshair.** The chase camera was tilted above the aim,

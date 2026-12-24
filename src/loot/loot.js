@@ -8,6 +8,7 @@ export function makeLootItem(spot, jitter = 0) {
     type,                       // 'weapon' | 'ammo' | 'medkit' | 'armor' | 'grenade' | 'dallah'
     special: !!spot.special,    // supply-drop loot gets a light beam
     weaponId: weaponId ?? null,
+    level: spot.level ?? 1,
     ammoType: spot.ammoType ?? 'rifle',
     x: spot.x + jitter, z: spot.z + jitter,
     y: 0.5,
@@ -34,10 +35,10 @@ export class LootManager {
   pickup(item, inventory) {
     if (!item || item.taken) return null;
     if (item.type === 'weapon') {
-      const r = inventory.addWeapon(item.weaponId);
+      const r = inventory.addWeapon(item.weaponId, item.level);
       if (!r.taken) return null;
       item.taken = true;
-      return { type: 'weapon', weaponId: item.weaponId, replaced: r.replaced ?? null, item };
+      return { type: 'weapon', weaponId: item.weaponId, replaced: r.replaced ?? null, replacedLevel: r.replacedLevel ?? 1, upgraded: r.upgraded ?? 0, item };
     }
     if (item.type === 'medkit') {
       if (!inventory.addMedkit()) return null;
@@ -68,10 +69,17 @@ export class LootManager {
     return null;
   }
   /** Drop a weapon back into the world (when swapping a full loadout). */
-  dropWeapon(weaponId, x, z) {
-    const it = makeLootItem({ kind: `weapon:${weaponId}`, x, z });
+  dropWeapon(weaponId, x, z, level = 1) {
+    const it = makeLootItem({ kind: `weapon:${weaponId}`, x, z, level });
     this.items.push(it);
     return it;
+  }
+  /** What a beaten rival leaves: the gun, and something for the next fight. */
+  dropFrom(weaponId, x, z, rng = Math.random) {
+    const extra = ['medkit', 'ammo', 'armor', 'ammo', 'grenade', 'medkit'][Math.floor(rng() * 6)];
+    const made = [{ kind: `weapon:${weaponId}`, x: x - 0.55, z }, { kind: extra, x: x + 0.55, z: z + 0.2 }].map((s) => makeLootItem(s));
+    this.items.push(...made);
+    return made;
   }
   get remaining() { return this.items.filter((i) => !i.taken).length; }
   reset(spots) { this.items = spots.map((s) => makeLootItem(s)); }

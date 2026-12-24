@@ -73,25 +73,26 @@ export class HUD {
   }
 
   /** Crosshair flash plus an X hitmarker; a kill gets the bigger red one. */
-  markHit(kill = false) {
+  markHit(kill = false, head = false) {
     this.el.crosshair.classList.add('hit');
     clearTimeout(this._cross);
     this._cross = setTimeout(() => this.el.crosshair.classList.remove('hit'), 120);
     const hm = this.el.hitmarker;
     if (!hm) return;
-    hm.classList.remove('show', 'kill');
+    hm.classList.remove('show', 'kill', 'head');
     void hm.offsetWidth;                       // restart the animation
     hm.classList.add('show');
     if (kill) hm.classList.add('kill');
+    if (head) hm.classList.add('head');
   }
 
   /** Floating damage number at a screen position (CSS px). */
-  damageNumber(x, y, amount, kill = false) {
+  damageNumber(x, y, amount, kill = false, head = false) {
     const box = this.el.damageNums;
     if (!box || !(amount > 0) || this.showDamageNumbers === false) return;
     const d = document.createElement('div');
-    d.className = `dmg-num${kill ? ' kill' : amount >= 40 ? ' big' : ''}`;
-    d.textContent = String(Math.round(amount));
+    d.className = `dmg-num${kill ? ' kill' : amount >= 40 ? ' big' : ''}${head ? ' head' : ''}`;
+    d.textContent = (head ? '◎ ' : '') + Math.round(amount);
     d.style.left = `${x + (Math.random() - 0.5) * 24}px`;
     d.style.top = `${y}px`;
     box.appendChild(d);
@@ -261,7 +262,7 @@ export class HUD {
       this.el.ammoLine.className = 'empty';
     } else {
       const def = WEAPONS[w.id];
-      this.el.weaponName.textContent = this.i18n.lang === 'ar' ? def.nameAr : def.nameEn;
+      this.el.weaponName.textContent = (this.i18n.lang === 'ar' ? def.nameAr : def.nameEn) + (w.level > 1 ? ` ${'I'.repeat(w.level)}` : '');
       if (w.reloading) {
         this.el.ammoMag.textContent = '…'; this.el.ammoLine.className = 'reloading';
       } else {
@@ -333,8 +334,9 @@ export class HUD {
     if (this.el.crosshair) {
       let gap = 5;
       if (w && !w.isMelee) {
-        const moving = Math.min(1, p.speed / CONFIG.player.runSpeed);
-        gap = 4 + w.spreadFor(p.aiming) * 230 + moving * 9;
+        // the cone itself, projected: half the screen height spans half the field of view
+        const fov = game.cam.camera.fov * Math.PI / 360;
+        gap = 2.5 + Math.tan(game.shotSpread()) / Math.tan(fov) * innerHeight / 2;
       }
       this.el.crosshair.style.setProperty('--ch-gap', `${gap.toFixed(1)}px`);
     }
@@ -452,6 +454,8 @@ export class HUD {
     };
     marker(game.zone.targetCenter ?? game.zone.center, '#3ff0dc');
     if (game.airdrop?.active) marker(game.airdrop.pos, '#f2c14e');
+    // what Saeed just heard: gunfire in red, footsteps in white
+    for (const n of game.noises ?? []) if (game.time - n.t < 1.1) marker(n, n.kind === 'shot' ? '#ff5a6e' : '#ffffff');
     const star = game.octaRun?.starfall;
     if (star?.active && !p.inPlane && !p.dropping) marker(star.target, '#fff0b0');
     if (game.dropTarget && (p.inPlane || p.dropping)) marker(game.dropTarget, '#3fd68a');

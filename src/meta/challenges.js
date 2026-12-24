@@ -16,6 +16,8 @@ export const CHALLENGES = [
   { id: 'win', stat: 'wins', goal: 1, xp: 300 },
   { id: 'stars', stat: 'stars', goal: 3, xp: 170 },
   { id: 'powers', stat: 'powers', goal: 5, xp: 120 },
+  { id: 'heads', stat: 'headKills', goal: 3, xp: 170 },
+  { id: 'upgrades', stat: 'upgrades', goal: 2, xp: 130 },
 ];
 
 /** Days since the epoch in local time, the key the daily set rolls on. */
@@ -54,6 +56,8 @@ export function matchStats(sum) {
     wins: sum.won ? 1 : 0,
     stars: sum.stars ?? 0,
     powers: sum.powers ?? 0,
+    headKills: sum.headKills ?? 0,
+    upgrades: sum.upgrades ?? 0,
   };
 }
 

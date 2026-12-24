@@ -21,6 +21,7 @@ import { botShotDamage } from '../src/combat/botFire.js';
 import { segmentBlocked } from '../src/world/collision.js';
 import { makeRng, normalize2, clamp } from '../src/core/mathx.js';
 import { CONFIG } from '../src/core/config.js';
+import { fighterTarget } from '../src/combat/hitZones.js';
 import { WEAPONS } from '../src/weapons/weapons.js';
 import { createInputState } from '../src/ui/input.js';
 
@@ -232,7 +233,7 @@ export function simulateMatch(seed = 1, { skill = 0.55, style = 'aggressive', tr
   const targets = [];
   const refreshTargets = () => {
     targets.length = 0;
-    for (const b of bots) if (b.alive) targets.push({ id: b.id, center: b.chest, radius: 0.62, alive: true });
+    for (const b of bots) if (b.alive) targets.push(fighterTarget(b));
     return targets;
   };
 

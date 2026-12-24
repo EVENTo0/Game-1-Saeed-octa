@@ -7,13 +7,19 @@ import * as THREE from 'three';
  */
 const POOL = { tracer: 48, impact: 32, flash: 8 };
 
+function paint(draw, size = 64) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  draw(cv.getContext('2d'), size);
+  return new THREE.CanvasTexture(cv);
+}
+
 export class EffectsSystem {
   constructor(scene) {
     this.scene = scene;
     this.time = 0;
 
-    this.tracerGeo = new THREE.BoxGeometry(0.035, 0.035, 1);
-    this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.9 });
+    this.tracerGeo = new THREE.BoxGeometry(0.022, 0.022, 1);
+    this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
     this.tracers = [];
     for (let i = 0; i < POOL.tracer; i++) {
       const m = new THREE.Mesh(this.tracerGeo, this.tracerMat);
@@ -33,11 +39,30 @@ export class EffectsSystem {
       this.impacts.push({ mesh: m, life: 0 });
     }
 
-    this.flashGeo = new THREE.SphereGeometry(0.16, 6, 5);
-    this.flashMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true });
+    // painted once: a ragged star for the muzzle, a soft puff for dust
+    this.flashTex = paint((c, n) => {
+      c.translate(n / 2, n / 2);
+      for (let i = 0; i < 9; i++) {
+        const l = n * (i % 2 ? 0.24 : 0.48); c.rotate(Math.PI * 2 / 9 + (i % 3) * 0.08);
+        const g = c.createLinearGradient(0, 0, l, 0); g.addColorStop(0, 'rgba(255,246,214,1)'); g.addColorStop(1, 'rgba(255,150,40,0)');
+        c.fillStyle = g; c.beginPath(); c.moveTo(0, -n * 0.055); c.lineTo(l, 0); c.lineTo(0, n * 0.055); c.fill();
+      }
+    });
+    this.dustTex = paint((c, n) => {
+      const g = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      g.addColorStop(0, 'rgba(255,255,255,.8)'); g.addColorStop(0.5, 'rgba(255,255,255,.34)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.fillRect(0, 0, n, n);
+    });
+    this.dust = [];
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dustTex, color: 0xd8b98a, transparent: true, depthWrite: false }));
+      m.visible = false; scene.add(m);
+      this.dust.push({ mesh: m, life: 0 });
+    }
+    this.flashMat = new THREE.SpriteMaterial({ map: this.flashTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.flashes = [];
     for (let i = 0; i < POOL.flash; i++) {
-      const m = new THREE.Mesh(this.flashGeo, this.flashMat);
+      const m = new THREE.Sprite(this.flashMat);
       m.visible = false;
       scene.add(m);
       this.flashes.push({ mesh: m, life: 0 });
@@ -86,14 +111,19 @@ export class EffectsSystem {
     const e = this._take(this.impacts);
     e.mesh.position.set(point.x, point.y, point.z);
     e.mesh.material = isFlesh ? this.bloodMat : this.impactMat;
-    e.mesh.scale.setScalar(isFlesh ? 1.5 : 1);
+    e.mesh.scale.setScalar(isFlesh ? 0.9 : 0.45);
     e.mesh.visible = true;
-    e.life = 0.22;
+    e.life = isFlesh ? 0.18 : 0.1;
+    if (isFlesh) return;
+    const d = this._take(this.dust);           // sand and plaster kicked off the surface
+    d.mesh.position.set(point.x, point.y + 0.05, point.z);
+    d.mesh.scale.setScalar(0.25); d.mesh.visible = true; d.life = 0.5;
   }
   muzzleFlash(worldPos, scale = 1) {
     const e = this._take(this.flashes);
     e.mesh.position.copy(worldPos);
-    e.mesh.scale.setScalar(scale * (0.8 + Math.random() * 0.5));
+    e.mesh.scale.setScalar(scale * (0.7 + Math.random() * 0.45));
+    this.flashMat.rotation = Math.random() * 6.28;
     e.mesh.visible = true;
     e.life = 0.06;
   }
@@ -107,6 +137,14 @@ export class EffectsSystem {
     }
     for (const e of this.impacts) {
       if (e.life > 0) e.mesh.scale.multiplyScalar(1 + dt * 3);
+    }
+    for (const e of this.dust) {
+      if (e.life <= 0) continue;
+      e.life -= dt;
+      if (e.life <= 0) { e.mesh.visible = false; continue; }
+      e.mesh.position.y += dt * 0.7;
+      e.mesh.scale.setScalar(0.25 + (0.5 - e.life) * 1.7);
+      e.mesh.material.opacity = e.life * 1.6;
     }
     for (const e of this.blasts) {
       if (e.life <= 0) continue;
@@ -125,7 +163,8 @@ export class EffectsSystem {
     [...this.tracers, ...this.impacts, ...this.flashes].forEach((e) => this.scene.remove(e.mesh));
     this.tracerGeo.dispose(); this.tracerMat.dispose();
     this.impactGeo.dispose(); this.impactMat.dispose(); this.bloodMat.dispose();
-    this.flashGeo.dispose(); this.flashMat.dispose();
+    this.flashMat.dispose(); this.flashTex.dispose(); this.dustTex.dispose();
+    for (const e of this.dust) { this.scene.remove(e.mesh); e.mesh.material.dispose(); }
     for (const b of this.blasts) { this.scene.remove(b.fire, b.smoke); b.fire.material.dispose(); b.smoke.material.dispose(); }
     this.blastGeo.dispose(); this.fireMat.dispose(); this.smokeMat.dispose();
   }

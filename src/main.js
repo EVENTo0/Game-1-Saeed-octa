@@ -616,6 +616,7 @@ function applySetting(k, v) {
     case 'volume': audio.setVolume(v); break;
     case 'music': music.setVolume(v); break;
     case 'sky': game.weather = v; break;
+    case 'autoSmooth': game.autoSmooth = v; break;
     case 'level': game.level = LEVELS[v]; break;
     default: break;
   }

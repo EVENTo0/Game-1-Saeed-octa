@@ -1,4 +1,5 @@
-import { raycastBoxes, raycastSphere } from '../world/collision.js';
+import { raycastBoxes } from '../world/collision.js';
+import { hitTarget, zoneDamage } from './hitZones.js';
 import { falloff } from './damage.js';
 
 /** Apply spread to a normalized direction using two random numbers. */
@@ -32,12 +33,12 @@ export function spreadDir(dir, spread, rng) {
 export function traceShot(origin, dir, colliders, targets, weaponDef) {
   const maxDist = weaponDef.range;
   const world = raycastBoxes(origin, dir, colliders, maxDist);
-  let bestT = null, bestDist = world.hit ? world.distance : maxDist;
+  let bestT = null, zone = 'body', bestDist = world.hit ? world.distance : maxDist;
 
   for (const t of targets) {
     if (!t.alive) continue;
-    const r = raycastSphere(origin, dir, t.center, t.radius, maxDist);
-    if (r.hit && r.distance < bestDist) { bestDist = r.distance; bestT = t; }
+    const r = hitTarget(origin, dir, t, maxDist);
+    if (r && r.distance < bestDist) { bestDist = r.distance; bestT = t; zone = r.zone; }
   }
   const point = {
     x: origin.x + dir.x * bestDist,
@@ -46,8 +47,8 @@ export function traceShot(origin, dir, colliders, targets, weaponDef) {
   };
   if (bestT) {
     return {
-      kind: 'actor', targetId: bestT.id, point, distance: bestDist,
-      damage: weaponDef.damage * falloff(bestDist, weaponDef.range),
+      kind: 'actor', targetId: bestT.id, point, distance: bestDist, zone,
+      damage: weaponDef.damage * falloff(bestDist, weaponDef.range) * zoneDamage(zone, weaponDef.class),
     };
   }
   if (world.hit) return { kind: 'world', point, distance: bestDist, damage: 0 };

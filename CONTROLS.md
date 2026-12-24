@@ -38,6 +38,8 @@ Every one can be moved, resized and faded in Settings → HUD → Customise layo
 ### Reading the HUD in a fight
 
 - **Shots land exactly on the crosshair**, at any range, hip or aimed.
+- **Head shots do double damage** with a rifle, more with a scoped gun.
+- **Red ticks on the compass are gunfire, white ticks are footsteps.**
 - **The crosshair opens and closes with your real shot cone** — it widens while
   you move and while hip firing, and tightens the moment you aim. If it is wide,
   your bullets are going wide.

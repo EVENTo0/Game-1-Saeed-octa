@@ -1091,3 +1091,11 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 #hud.downed #health-fill{background:linear-gradient(90deg,#ff4d6d,#ff9aae)}
 .perf-text{width:100%;height:110px;margin-block:8px;border-radius:8px;background:#0b1130;color:#dfe8ff;border:1px solid #ffffff33;font:12px/1.5 monospace;direction:ltr}
 @media(max-height:460px){#mate-card{top:calc(var(--hud-pad) + 97px);width:96px}#revive{top:52%}}
+
+/* ---------- 1.2: head shots and weapon levels ---------- */
+.dmg-num.head{color:#ffd24a;font-size:22px}.dmg-num.head.kill{color:#ff6a3d;font-size:26px}
+#hitmarker.head i{background:#ffd24a;width:14px}
+/* the elimination call-out owns its spot while it is up, and toasts stay small */
+#hud:has(#elim-banner:not(.hidden)) #quest-chip{visibility:hidden}
+#toast-stack .toast{font-size:12px;padding:4px 11px;background:rgba(8,12,30,.62)}
+#toast-stack .toast:nth-last-child(n+3){display:none}

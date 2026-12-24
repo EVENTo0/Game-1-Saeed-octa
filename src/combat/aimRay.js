@@ -1,5 +1,6 @@
 import { CONFIG } from '../core/config.js';
-import { raycastBoxes, raycastSphere } from '../world/collision.js';
+import { raycastBoxes } from '../world/collision.js';
+import { hitTarget } from './hitZones.js';
 
 /**
  * Where the crosshair really points.
@@ -29,8 +30,8 @@ export function crosshairPoint(from, dir, colliders, targets, range = 300) {
   let d = raycastBoxes(from, dir, colliders, range).distance;
   for (const t of targets) {
     if (!t.alive) continue;
-    const r = raycastSphere(from, dir, t.center, t.radius, range);
-    if (r.hit && r.distance < d) d = r.distance;
+    const r = hitTarget(from, dir, t, range);
+    if (r && r.distance < d) d = r.distance;
   }
   return { x: from.x + dir.x * d, y: from.y + dir.y * d, z: from.z + dir.z * d, distance: d };
 }

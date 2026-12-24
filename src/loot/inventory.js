@@ -15,21 +15,22 @@ export class Inventory {
   get weapon() { return this.slots[this.active] ?? null; }
 
   /** @returns {{taken:boolean, replaced:?string}} */
-  addWeapon(id) {
+  addWeapon(id, level = 1) {
     if (!WEAPONS[id]) return { taken: false, replaced: null };
     const existing = this.slots.find((w) => w.id === id);
-    if (existing) {                       // duplicate → convert to ammo
+    if (existing) {                       // duplicate: ammo, and the gun levels up
       existing.addAmmo(AMMO_PICKUP[existing.def.ammoType] ?? 0);
-      return { taken: true, replaced: null, asAmmo: true };
+      const upgraded = existing.upgrade(level) ? existing.level : 0;
+      return { taken: true, replaced: null, asAmmo: true, upgraded };
     }
     if (this.slots.length < this.maxSlots) {
-      this.slots.push(new WeaponInstance(id));
+      this.slots.push(new WeaponInstance(id, null, null, level));
       this.active = this.slots.length - 1;
       return { taken: true, replaced: null };
     }
-    const dropped = this.slots[this.active].id;
-    this.slots[this.active] = new WeaponInstance(id);
-    return { taken: true, replaced: dropped };
+    const old = this.slots[this.active];
+    this.slots[this.active] = new WeaponInstance(id, null, null, level);
+    return { taken: true, replaced: old.id, replacedLevel: old.level };
   }
   addAmmo(type) {
     const amount = AMMO_PICKUP[type] ?? 0;
