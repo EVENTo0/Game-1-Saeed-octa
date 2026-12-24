@@ -36,7 +36,7 @@ export class Range {
   _stand(b, i) {
     const s = this.spot;
     b.health.reset(); b.vel = { x: 0, y: 0, z: 0 }; b.moving = false; b.foe = null;
-    b.pos.x = b.spawn.x = s.x + RANGE.side[i]; b.pos.z = b.spawn.z = s.z - RANGE.distances[i]; b.pos.y = 0;
+    b.pos.x = b.spawn.x = s.x + RANGE.side[i]; b.pos.z = b.spawn.z = s.z - Math.sqrt(RANGE.distances[i] ** 2 - RANGE.side[i] ** 2); b.pos.y = 0;
     b.yaw = Math.PI;
   }
   update(dt) {

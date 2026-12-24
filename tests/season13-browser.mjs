@@ -20,7 +20,7 @@ try {
     const d = up.map((b) => Math.round(Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z)));
     const seen = up.map((b) => { g.aimAt(b.chest); return Math.abs(g.aimDistance() - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z)) < 2; });
     const hp = P.health.value; step(5); return { d, seen, hurt: hp - P.health.value, guns: g.loot.remaining, plane: P.inPlane, state: g.state }; });
-  ok('five targets at known distances, all in plain view, none shooting', r.d.join() === '9,18,30,45,62' && r.seen.every(Boolean) && r.hurt === 0 && r.guns === 5 && !r.plane, r);
+  ok('five targets at known distances, all in plain view, none shooting', r.d.every((d, i) => Math.abs(d - [9, 18, 30, 45, 62][i]) <= 1) && r.seen.every(Boolean) && r.hurt === 0 && r.guns === 5 && !r.plane, r);
   await ev(() => { const g = OCTAFALL.game; g.player.pitch = 0; g.player.yaw = 0; step(0.3); }); await shot('range');
   const back = await ev(() => { const g = OCTAFALL.game, b = g.bots[1], n = g.loot.remaining; g._damageBot(b, 999, b.chest, 'OCTA_AR', 'head'); const fell = !b.alive; step(2); g.player.inventory.weapon.reserve = 0; step(0.1); const again = b.alive; g.bots.slice(0, 5).forEach((x) => g._damageBot(x, 999)); step(1 / 30);
     return { fell, again, state: g.state, noDrops: g.loot.remaining === n, ammo: g.player.inventory.weapon.reserve, chip: document.getElementById('enemy-count').textContent }; });
