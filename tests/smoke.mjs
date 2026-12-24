@@ -312,7 +312,8 @@ async function main() {
     bot.pos.x = ARENA.x; bot.pos.z = ARENA.z; bot.pos.y = 0;
     g.player.pos.x = ARENA.x; g.player.pos.z = ARENA.z + 20; g.player.pos.y = 0;
     g.player.pitch = 0;
-    const onTarget = Math.atan2(-(bot.pos.x - g.player.pos.x), -(bot.pos.z - g.player.pos.z));
+    g.aimAt(bot.chest);
+    const onTarget = g.player.yaw, level = g.player.pitch;
     const enabledAtStart = g.aimAssistEnabled;
 
     // Compare identical amounts of simulation time. Slow software rendering
@@ -323,7 +324,7 @@ async function main() {
     const measure = async (enabled) => {
       g.aimAssistEnabled = enabled;
       g.player.yaw = onTarget + 0.10;
-      g.player.pitch = 0;
+      g.player.pitch = level;
       g.player.aiming = input.aim = true;
       const start = g.matchTime;
       const deadline = performance.now() + 15000;
@@ -484,8 +485,7 @@ async function main() {
       // stay on target and stay alive — the other bots really do shoot back
       g.player.health.value = g.player.health.max;
       g.player.pos.x = ARENA.x; g.player.pos.z = ARENA.z + 12; g.player.pos.y = 0;
-      g.player.yaw = Math.atan2(-(bot.pos.x - g.player.pos.x), -(bot.pos.z - g.player.pos.z));
-      g.player.pitch = 0;
+      g.aimAt(bot.chest);                      // crosshair on the target, as a player does it
       if (w.mag === 0) { w.mag = w.def.magSize; w.reloadTimer = 0; }
       w.cooldown = 0;
       g._fireHeld = false;

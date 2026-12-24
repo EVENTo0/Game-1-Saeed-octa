@@ -186,9 +186,16 @@ describe('Duo rules', () => {
     for (let i = 1; i <= 5; i++) t.add({ x: 5, y: 0, z: i });
     const at = { x: 0, y: 0, z: 0 }, seen = [];
     for (let i = 0; i < 12; i++) { const n = t.next(at); if (!n) break; seen.push([n.x, n.z]); at.x = n.x; at.z = n.z; }
-    expect(seen[0]).toEqual([1, 0]);
+    expect(seen[0]).toEqual([2, 0]);              // 1 m away counts as already there
     expect(seen.at(-1)).toEqual([5, 5]);
-    expect(seen.length).toBe(10);
+    // never a point round the corner that is closer as the crow flies
+    expect(seen.findIndex(([, z]) => z > 0)).toBeGreaterThanOrEqual(seen.findIndex(([x]) => x >= 4));
+  });
+  it('the trail cuts ahead only where the way is open', () => {
+    const t = new Trail(1);
+    t.points = [2, 3, 4, 5, 6].map((x) => ({ x, y: 0, z: 0 }));
+    expect(t.next({ x: 0, z: 0 }, (q) => q.x <= 4).x).toBe(4);
+    expect(t.next({ x: 0, z: 0 }, () => false).x).toBe(4);
   });
   it('a teammate follows orders and still shoots what she sees', () => {
     const m = new Bot({ x: 0, z: 0, name: 'Meera' }), foe = new Bot({ x: 0, z: -14, name: 'x' });

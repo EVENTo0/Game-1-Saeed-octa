@@ -129,10 +129,19 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
     return mesh;
   };
 
-  // desert shrubs: a lumpy low dome in olive and dry gold
-  const shrubGeo = new THREE.IcosahedronGeometry(0.6, 0);
-  shrubGeo.scale(1, 0.62, 1);
-  scatter(Math.round(900 * k), shrubGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), [0.6, 1.5], 0.3,
+  // desert shrubs: a spray of narrow leaves from one root, long outside and short inside
+  const sprigs = [];
+  for (let i = 0; i < 16; i++) {
+    const len = 0.62 + (i % 4) * 0.13;
+    const leaf = new THREE.ConeGeometry(0.06, len, 3);
+    leaf.scale(1, 1, 0.45);
+    leaf.translate(0, len / 2, 0);
+    leaf.rotateZ(0.25 + (i % 4) * 0.3);
+    leaf.rotateY(i * 2.4);
+    sprigs.push(leaf);
+  }
+  const shrubGeo = mergeLite(sprigs);
+  scatter(Math.round(900 * k), shrubGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), [0.7, 1.6], 0,
     { cluster: true, tints: [0x6e7f3e, 0x8a8a48, 0xa98f52, 0x5e7036] });
 
   // grass tufts: five thin blades merged into one geometry

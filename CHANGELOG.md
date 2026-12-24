@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.1.0 · Two Against Nine
+
+- **Shots land on the crosshair.** The chase camera was tilted above the aim,
+  so on foot a bullet fired at 30 m landed 2.3 m under the crosshair, and
+  3.6 m under it while aiming down sights. This came with the oldest builds
+  the game is based on. The middle of the screen and the bullet now share one
+  ray (`src/combat/aimRay.js`): 0 px apart from 6 to 60 m, hip and aimed. Aim
+  assist and scopes use the same ray. The gun is also held higher, so it
+  clears the 1.2 m cover Saeed can see over.
+- **Duo.** A third mode: Meera drops with Saeed, follows him, calls out rivals
+  he cannot see and fights beside him. At zero health he is knocked down
+  instead of out, and she comes to pick him up. Standing by her for three
+  seconds revives her too. The match is lost when both are down.
+- **Slide and climb**, on the buttons that were already there. Crouch at a
+  sprint slides. Jump at a wall, crate or ledge up to 2.25 m climbs it.
+- **New bodies.** Knees, elbows and hands; every weapon is held in both hands
+  and visible from behind; strides follow ground speed, so feet do not skate.
+  Rivals come in helmets, shemaghs and caps. New poses for sliding, climbing,
+  skydiving, the canopy, driving and being knocked down. A whole character is
+  three draw calls, down from about fifteen.
+- **Camera and HUD.** Over the shoulder, with Saeed off the crosshair and OCTA
+  out of the lens. The weapon panel is smaller and see-through.
+- **The island.** Shutters, sills, carved mashrabiya screens, roof beams, stone
+  footings and air conditioners; walls that darken and gather sand near the
+  ground; soft contact shadows; real shrubs in place of green boulders.
+- **Difficulty.** Easy, normal and hard, in Settings, Controls. It changes how
+  rivals aim, react and hurt, never the player's gun.
+- **Fixes.** A very fast leap could pass through a wall when the frame rate
+  dropped. The performance report button did nothing inside the shared link;
+  it now copies the report.
+- **Tests.** 22 new unit tests (242 in all) and a 15-check browser suite
+  (`npm run smoke:duo`).
+
 ## 1.0.0 · When Stars Fall
 
 First release of **OCTAFALL — هبوط أوكتا** as its own game. It starts from

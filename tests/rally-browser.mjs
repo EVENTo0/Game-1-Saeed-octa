@@ -89,8 +89,9 @@ try{
  await p.waitForSelector('#perf-dialog[open]');
  assert.ok((await p.textContent('#perf-race')).includes('FPS'));
  assert.ok(!(await p.textContent('#perf-match')).includes('FPS'));
- const download=p.waitForEvent('download');await tap('perf-export');
- const report=JSON.parse(readFileSync(await (await download).path(),'utf8'));
+ await p.evaluate(()=>{navigator.clipboard.writeText=async t=>{globalThis.copied=t}});
+ await tap('perf-export');await p.waitForFunction(()=>globalThis.copied);
+ const report=JSON.parse(await p.evaluate(()=>globalThis.copied));
  assert.equal(report.match.samples,0);
  assert.ok(report.race.fps>0 && report.race.samples>=30);
  assert.deepEqual(Object.keys(report).sort(),['match','race','version']);

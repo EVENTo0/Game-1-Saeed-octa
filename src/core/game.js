@@ -820,7 +820,9 @@ export class Game {
 
     // --- movement / physics ---
     // a leap covers over a metre a frame on a slow phone: step it finely so it cannot pass a wall
-    const steps = Math.hypot(p.vel.x, p.vel.z) > 9 && onFoot ? 3 : 1;
+    // never further than 0.3 m a step, less than Saeed's own radius, whatever the frame rate
+    const pace = Math.max(Math.hypot(p.vel.x, p.vel.z), CONFIG.player.runSpeed);
+    const steps = onFoot ? Math.min(12, Math.ceil(pace * dt / 0.3)) : 1;
     for (let i = 0; i < steps; i++) this.player.update(dt / steps, i ? { ...pin, jump: false } : pin, this.colliders);
     if (p.vehicle) this._updateDriving(dt, input);
     this.octaRun.update(dt, input);

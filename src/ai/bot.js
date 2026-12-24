@@ -156,7 +156,7 @@ export class Bot {
     // that merely stands near the edge keeps fighting: it used to stay in
     // "flee" there without ever firing, and the match could not end.
     const edge = sees ? Math.max(zone?.cfg.margin ?? 0, 0.94) : undefined;
-    const safe = zone ? zone.safePoint(this.pos.x, this.pos.z, edge) : null;
+    const safe = zone && !this.orders?.urgent ? zone.safePoint(this.pos.x, this.pos.z, edge) : null;
     const outside = !!zone && zone.isOutside(this.pos.x, this.pos.z);
     if (safe) {
       this.state = BotState.FLEE_ZONE;

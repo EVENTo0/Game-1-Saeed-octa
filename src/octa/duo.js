@@ -45,12 +45,15 @@ export class Trail {
     this.points.push({ x: p.x, y: p.y, z: p.z });
     if (this.points.length > this.size) this.points.shift();
   }
-  /** Next point to walk to from `p`; forgets what is already behind. */
-  next(p) {
-    let best = 0, bd = Infinity;
-    this.points.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d <= bd) { bd = d; best = i; } });
-    if (best > 0) this.points.splice(0, best);
-    return bd < 1.1 ? this.points[1] ?? null : this.points[0] ?? null;
+  /**
+   * Next point to walk to from `p`. Points are taken in the order he walked
+   * them; it only cuts ahead to one she could walk straight to (`open`).
+   */
+  next(p, open = () => false) {
+    const pts = this.points;
+    while (pts.length && Math.hypot(pts[0].x - p.x, pts[0].z - p.z) < 1.1) pts.shift();
+    for (let i = Math.min(7, pts.length - 1); i > 0; i--) if (open(pts[i])) { pts.splice(0, i); break; }
+    return pts[0] ?? null;
   }
 }
 
@@ -229,18 +232,18 @@ export class Duo {
     if (!rescue && (d < keep || (m.foe && d < DUO.leash))) { m.orders = null; m.retargetIn = 1; m.target = { x: m.pos.x, z: m.pos.z }; this.stuck = 0; return; }
     const y = m.pos.y + 0.9;
     const clear = Math.abs(p.pos.y - m.pos.y) < 0.6 && !segmentBlocked(m.pos.x, m.pos.z, y, goal.x, goal.z, y, g.colliders);
-    const to = clear ? goal : this.trail.next(m.pos) ?? p.pos;
+    if (clear) this.trail.reset(p.pos);
+    const open = (q) => Math.abs(q.y - m.pos.y) < 0.6 && !segmentBlocked(m.pos.x, m.pos.z, y, q.x, q.z, y, g.colliders);
+    const to = clear ? goal : this.trail.next(m.pos, open) ?? p.pos;
     // a ledge he climbed: she climbs it too
     if (!clear && to.y - m.pos.y > CONFIG.player.stepHeight && Math.hypot(to.x - m.pos.x, to.z - m.pos.z) < 2.2) {
       this.hop = { from: { ...m.pos }, to: { ...to }, t: 0 };
       return;
     }
-    m.orders = { x: to.x, z: to.z, stop: clear ? keep : 0.5, speed: rescue || d > 9 ? 8 : d > 5 ? 5.6 : 3.6 };
-    // stuck on something: skip ahead once nobody is looking
-    const moved = Math.hypot(m.pos.x - (this._lx ?? 0), m.pos.z - (this._lz ?? 0));
-    this._lx = m.pos.x; this._lz = m.pos.z;
-    this.stuck = moved < 1.2 * dt ? this.stuck + dt : Math.max(0, this.stuck - dt);
-    if (this.stuck > (rescue ? 1.5 : 4) && (rescue || !this._onScreen(m.pos))) { this._landBeside(true); this.stuck = 0; }
+    m.orders = { x: to.x, z: to.z, stop: clear ? keep : 0.5, urgent: rescue, speed: d > 18 ? 10 : rescue || d > 9 ? 8 : d > 5 ? 5.6 : 3.6 };
+    // Falling behind: skip ahead once nobody can see it. A rescue cannot wait.
+    this.stuck = rescue || d > 13 ? this.stuck + dt : 0;
+    if (rescue ? this.stuck > 4 : this.stuck > 2 && !this._onScreen(m.pos)) { this._landBeside(true); this.stuck = 0; }
   }
   _hop(dt) {
     const h = this.hop, m = this.mate;
@@ -264,20 +267,29 @@ export class Duo {
 
   _onScreen(q) {
     const c = this.game._toScreen({ x: q.x, y: q.y + 1, z: q.z });
-    return !!c && c.x > 0 && c.x < innerWidth && Math.hypot(q.x - this.game.player.pos.x, q.z - this.game.player.pos.z) < 90;
+    const e = this.game.cam.camera.position;
+    return !!c && c.x > 0 && c.x < innerWidth && !segmentBlocked(e.x, e.z, e.y, q.x, q.z, q.y + 1.2, this.game.colliders);
+  }
+
+  /** Clear floor at this spot? Roofs overhead do not matter, so it works indoors. */
+  _canStand(x, z) {
+    return !this.game.colliders.some((k) => k.top > 0.3 && k.bottom < 1.7 && Math.abs(x - k.x) < k.hw + 0.5 && Math.abs(z - k.z) < k.hd + 0.5);
   }
 
   /** Put her on clear ground near Saeed, behind him when possible. */
   _landBeside(behind = false) {
     const g = this.game, p = g.player, m = this.mate;
-    let spot = null;
-    for (let i = 0; i < 40 && !spot; i++) {
-      const r = 2.4 + (i / 40) * 9, a = p.yaw + (behind ? 0 : Math.PI / 2) + (i % 2 ? 1 : -1) * i * 0.35;
+    let spot = null, second = null;
+    for (let i = 0; i < 60 && !spot; i++) {
+      const r = (p.downed ? 1.5 : 2.4) + (i / 60) * 9, a = p.yaw + (behind ? 0 : Math.PI / 2) + (i % 2 ? 1 : -1) * i * 0.35;
       const x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
-      if (g.octaRun.isClear(x, z, 0.6)) spot = { x, z };
+      if (!this._canStand(x, z)) continue;
+      // on his side of any wall, or she could never reach him
+      if (segmentBlocked(x, z, 0.9, p.pos.x, p.pos.z, p.pos.y + 0.9, g.colliders)) second ??= { x, z };
+      else spot = { x, z };
     }
-    spot ??= { x: p.pos.x, z: p.pos.z };
-    m.pos.x = spot.x; m.pos.z = spot.z; m.pos.y = 0;
+    spot ??= p.downed ? { x: p.pos.x, z: p.pos.z } : second ?? { x: p.pos.x, z: p.pos.z };
+    m.pos.x = spot.x; m.pos.z = spot.z; m.pos.y = p.downed && spot.x === p.pos.x ? p.pos.y : 0;
     m.vel.x = m.vel.y = m.vel.z = 0; m.yaw = p.yaw;
     m.target = { ...spot }; m.lastKnown = null; m.orders = null;
     this.hop = null;

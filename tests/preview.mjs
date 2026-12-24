@@ -187,7 +187,7 @@ async function main() {
     const w = g.player.inventory.weapon;
     for (let i = 0; i < 40; i++) {
       g.player.pos.x = bot.pos.x; g.player.pos.z = bot.pos.z + 12; g.player.pos.y = 0; g.player.pitch = 0; g.player.health.value = 100;
-      g.player.yaw = Math.atan2(-(bot.pos.x - g.player.pos.x), -(bot.pos.z - g.player.pos.z));
+      g.aimAt(bot.chest);
       w.mag = w.def.magSize; w.reloadTimer = 0; w.cooldown = 0; g._fireHeld = false; g._tryFire();
       await new Promise((r) => setTimeout(r, 40));
       if (!bot.alive) break;
@@ -221,7 +221,7 @@ async function main() {
     const g = globalThis.OCTAFALL.game; const a = g.airdrop;
     a.pos.y = a.ground + 16;
     g.player.pos.x = a.pos.x + 7; g.player.pos.z = a.pos.z + 10; g.player.pos.y = 0;
-    g.player.yaw = Math.atan2(-(a.pos.x - g.player.pos.x), -(a.pos.z - g.player.pos.z)); g.player.pitch = 0.32;
+    g.aimAt({ x: a.pos.x, y: 5, z: a.pos.z });
     g.player.health.value = 100;
   });
   await sleep(700);

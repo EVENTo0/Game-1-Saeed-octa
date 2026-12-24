@@ -53,6 +53,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
       normalScale: t ? new THREE.Vector2(opts.normalScale ?? 1, opts.normalScale ?? 1) : undefined,
       ...opts.material,
     });
+    if (opts.weather !== 0) weathered(m, opts.weather ?? 1);
     disposables.push(m);
     return m;
   };
@@ -66,10 +67,11 @@ export function buildWorld(map, { quality = 'med' } = {}) {
   const matStone = M(C.stone, 'rock', { normalScale: 0.9 });
   const matMetal = M(C.metal, 'concrete', { metalness: 0.35, roughness: 0.55 });
   const matBarn = M(C.barn, 'wood');
-  const matRoad = M(C.road, 'sand', { normalScale: 0.4 });
+  const matRoad = M(C.road, 'sand', { normalScale: 0.4, weather: 0.5 });
   const matBush = M(C.bush, null, { roughness: 0.9 });
-  const matWindow = M(C.window, null, { roughness: 0.35, metalness: 0.1 });
-  const matWindowLit = M(C.window, null, { roughness: 0.35, metalness: 0.1, material: { emissive: 0xffa850 } });
+  const matFrond = M(0x7d9448, null, { weather: 0, roughness: 0.8, material: { side: THREE.DoubleSide } });
+  const matWindow = M(C.window, null, { weather: 0, roughness: 0.35, metalness: 0.1 });
+  const matWindowLit = M(C.window, null, { weather: 0, roughness: 0.35, metalness: 0.1, material: { emissive: 0xffa850 } });
   let windowN = 0;
   const pane = () => (windowN++ % 5 < 3 ? matWindowLit : matWindow);      // most homes are awake after dark
   const matSandbag = M(0xb9a27a, 'cloth');
@@ -99,7 +101,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
     pos.setZ(i, dune * falloff);
   }
   groundGeo.computeVertexNormals();
-  const matSand = M(C.sand, 'sand', { normalScale: 0.8 });
+  const matSand = M(C.sand, 'sand', { normalScale: 0.8, weather: 0.5 });
   const ground = new THREE.Mesh(groundGeo, matSand);
   ground.userData.worldUV = false;          // plane UVs already tile correctly
   ground.rotation.x = -Math.PI / 2;
@@ -109,7 +111,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
 
   // darker, packed ground under every named location to break up the expanse
   const patchGeo = new THREE.CircleGeometry(1, 28);
-  const matSandDark = M(C.sandDark, 'sand', { normalScale: 0.6 });
+  const matSandDark = M(C.sandDark, 'sand', { normalScale: 0.6, weather: 0.5 });
   disposables.push(patchGeo);
   for (const p of map.pois ?? [{ x: -30, z: -40, r: 46 }]) {
     const patch = new THREE.Mesh(patchGeo, matSandDark);
@@ -129,6 +131,32 @@ export function buildWorld(map, { quality = 'med' } = {}) {
     m.castShadow = true; m.receiveShadow = true;
     group.add(m);
     return m;
+  };
+  /** Frame, sill, and either shutters, a mashrabiya screen or an air conditioner, by style. */
+  let trimN = 0;
+  const windowTrim = (b, horiz, s, off, wy) => {
+    const face = (horiz ? b.d : b.w) / 2;
+    // u runs along the wall, `out` away from it
+    const at = (mat, u, y, out, w, h, t) => (horiz
+      ? boxMesh(mat, b.x + off + u, y, b.z + s * (face + out), w, h, t)
+      : boxMesh(mat, b.x + s * (face + out), y, b.z + off + u, t, h, w));
+    const n = trimN++;
+    if (b.style === 'metal' || b.style === 'barn') { at(matSteel, 0, wy - 0.66, 0.24, 1.3, 0.08, 0.16); return; }
+    const frame = b.style === 'concrete' ? matSteel : matWood;
+    at(matStone, 0, wy - 0.68, 0.27, 1.42, 0.12, 0.24);                                    // sill
+    at(frame, 0, wy + 0.65, 0.23, 1.32, 0.11, 0.14);
+    for (const k of [-1, 1]) at(frame, k * 0.6, wy, 0.22, 0.1, 1.24, 0.12);
+    at(frame, 0, wy, 0.23, 0.05, 1.2, 0.07);
+    if (b.style === 'concrete') {
+      if (n % 3 === 0) { at(matPlaster, 0.1, wy - 1.02, 0.42, 0.78, 0.46, 0.4); at(matSteel, 0.1, wy - 1.02, 0.63, 0.5, 0.34, 0.03); }
+    } else if (wy > 2.5 && n % 2 === 0) {
+      // mashrabiya: a carved screen standing proud of an upper window
+      at(matWood, 0, wy - 0.72, 0.42, 1.5, 0.12, 0.62); at(matWood, 0, wy + 0.74, 0.42, 1.5, 0.12, 0.62);
+      for (let i = -3; i <= 3; i++) at(matWood, i * 0.22, wy, 0.68, 0.07, 1.36, 0.06);
+      for (const y of [-0.34, 0, 0.34]) at(matWood, 0, wy + y, 0.68, 1.46, 0.05, 0.05);
+    } else if (n % 3 !== 1) {
+      for (const k of [-1, 1]) at(matCanopy[n % 2 ? 1 : 0], k * 0.93, wy, 0.215, 0.52, 1.22, 0.06);   // open shutters
+    }
   };
   // Every solid the map defines is drawn from its collider, so what you see is
   // exactly what blocks you.
@@ -154,6 +182,8 @@ export function buildWorld(map, { quality = 'med' } = {}) {
       }
     }
   }
+  buildContactShade(map, group, disposables);
+
   // roofs with a parapet lip, mid-wall trim and windows
   for (const b of map.buildings) {
     const rm = roofMat[b.style] ?? matRoof;
@@ -168,6 +198,20 @@ export function buildWorld(map, { quality = 'med' } = {}) {
     }
     if (b.style === 'mud' || b.style === 'plaster' || b.style === 'stone') {
       boxMesh(matMudDark, b.x, b.h * 0.55, b.z, b.w + 0.12, 0.18, b.d + 0.12);
+    }
+    if (b.style === 'mud' || b.style === 'stone') {
+      // roof beams poking through the wall: the signature of a mud-brick house
+      for (const s of [-1, 1]) {
+        for (let i = 0, m = Math.max(2, Math.round(b.w / 1.5)); i < m; i++) {
+          boxMesh(matWood, b.x + ((i + 0.5) / m - 0.5) * (b.w - 0.6), b.h - 0.3, b.z + s * (b.d / 2 + 0.42), 0.15, 0.15, 0.55);
+        }
+      }
+    }
+    if (b.style !== 'tent' && b.style !== 'metal' && b.style !== 'barn') {
+      // stone footing and corner piers give the wall some weight
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        boxMesh(b.style === 'concrete' ? matConcrete : matStone, b.x + sx * (b.w / 2 + 0.04), b.h / 2, b.z + sz * (b.d / 2 + 0.04), 0.5, b.h, 0.5);
+      }
     }
     if (b.style === 'metal') {
       // ribbed hangar roof
@@ -186,6 +230,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
         for (const wy of rows) {
           if (horiz) boxMesh(pane(), b.x + off, wy, b.z + (side === 'n' ? -1 : 1) * (b.d / 2 + 0.19), 1.1, 1.2, 0.06);
           else boxMesh(pane(), b.x + (side === 'w' ? -1 : 1) * (b.w / 2 + 0.19), wy, b.z + off, 0.06, 1.2, 1.1);
+          windowTrim(b, horiz, side === 'n' || side === 'w' ? -1 : 1, off, wy);
         }
       }
     }
@@ -235,13 +280,13 @@ export function buildWorld(map, { quality = 'med' } = {}) {
   const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 5.2, 6);
   const palmLeafGeo = buildPalmFrond();
   const crateGeo = new THREE.BoxGeometry(1, 1, 1);
-  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  const rockGeo = roughen(new THREE.IcosahedronGeometry(1, 2), 0.3, 1.7);
   const matPalmT = M(C.palmTrunk, 'wood', { normalScale: 0.7 });
-  const matPalmL = M(C.palmLeaf, null, { roughness: 0.78, material: { side: THREE.DoubleSide } });
+  const matPalmL = M(C.palmLeaf, null, { weather: 0, roughness: 0.78, material: { side: THREE.DoubleSide } });
   const sandbagGeo = new THREE.CapsuleGeometry(0.17, 0.62, 3, 6).rotateZ(Math.PI / 2);
   const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 10);
   const hayGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.7, 12);
-  const bushGeo = new THREE.IcosahedronGeometry(0.75, 1);
+  const bushGeo = roughen(new THREE.IcosahedronGeometry(0.75, 2), 0.24, 4);
   const roadGeo = new THREE.PlaneGeometry(1, 1);
   disposables.push(palmTrunkGeo, palmLeafGeo, crateGeo, rockGeo, sandbagGeo, wheelGeo, hayGeo, bushGeo, roadGeo);
 
@@ -431,9 +476,17 @@ export function buildWorld(map, { quality = 'med' } = {}) {
         for (let k = 0; k < 3; k++) {
           const m = new THREE.Mesh(bushGeo, matBush);
           const a = p.rot + k * 2.1;
-          m.position.set(p.x + Math.cos(a) * p.scale * 0.45, p.scale * 0.55, p.z + Math.sin(a) * p.scale * 0.45);
-          m.scale.setScalar(p.scale * (0.8 + k * 0.12));
+          m.position.set(p.x + Math.cos(a) * p.scale * 0.4, p.scale * 0.42, p.z + Math.sin(a) * p.scale * 0.4);
+          m.scale.set(p.scale * (0.72 + k * 0.1), p.scale * (0.62 + k * 0.1), p.scale * (0.72 + k * 0.1));
           group.add(m);
+        }
+        for (let k = 0; k < 13; k++) {
+          const leaf = new THREE.Mesh(palmLeafGeo, matFrond);
+          const s = p.scale * (0.55 + (k % 3) * 0.1);
+          leaf.position.set(p.x, p.scale * 0.12, p.z);
+          leaf.rotation.set(0, p.rot + k * 2.4, 0.3 + (k % 4) * 0.2, 'YXZ');
+          leaf.scale.set(s, s, s * 1.5);
+          group.add(leaf);
         }
         break;
       }
@@ -492,6 +545,69 @@ export function buildWorld(map, { quality = 'med' } = {}) {
       // textures are shared with the characters; the Game disposes them
     },
   };
+}
+
+/** Push a smooth lump about so it reads as broken rock (or foliage). Same result every time. */
+function roughen(geo, amount, freq) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = Math.sin(x * freq * 2.1 + 1.3) * Math.cos(y * freq * 1.7 + z * freq) + 0.5 * Math.sin((x + z) * freq * 3.3 + y * 2);
+    const k = 1 + n * amount * 0.6;
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Age for the world's surfaces, in the shader so it costs no texture: walls
+ * darken and gather sand toward the ground, and broad uneven patches break up
+ * the tiling. Without it buildings looked pasted onto the desert.
+ */
+function weathered(m, amount) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vOW;
+      float owHash(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+      float owNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(owHash(i), owHash(i + vec3(1,0,0)), f.x), mix(owHash(i + vec3(0,1,0)), owHash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(owHash(i + vec3(0,0,1)), owHash(i + vec3(1,0,1)), f.x), mix(owHash(i + vec3(0,1,1)), owHash(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { float broad = owNoise(vOW * vec3(0.16, 0.34, 0.16)) * 0.65 + owNoise(vOW * 0.9) * 0.35;
+        ${amount >= 1 ? `float foot = 1.0 - smoothstep(0.0, 1.5, vOW.y + broad * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.6, 0.55), foot * 0.75);` : ''}
+        diffuseColor.rgb *= ${(1 - 0.17 * amount).toFixed(3)} + broad * ${(0.34 * amount).toFixed(3)}; }`);
+  };
+  m.customProgramCacheKey = () => `weathered${amount}`;
+}
+
+/**
+ * A soft dark skirt on the sand round every building and prop: the ambient
+ * shadow a phone cannot afford to compute. One mesh for the whole island.
+ */
+function buildContactShade(map, group, disposables) {
+  const pos = [], col = [];
+  const quad = (a, b, c, d, ka, kb) => {            // a,b inner edge (dark), c,d outer edge (clear)
+    for (const [p, k] of [[a, ka], [d, kb], [b, ka], [b, ka], [d, kb], [c, kb]]) { pos.push(p[0], 0.045, p[1]); col.push(0.05, 0.025, 0.04, k); }
+  };
+  for (const c of map.colliders) {
+    if (c.bottom > 0.2 || c.top < 0.4 || c.tag === 'bounds' || c.hw * c.hd > 1500) continue;
+    const r = Math.min(1.5, 0.45 + c.top * 0.28), k = Math.min(0.5, 0.26 + c.top * 0.06);
+    const x0 = c.x - c.hw, x1 = c.x + c.hw, z0 = c.z - c.hd, z1 = c.z + c.hd;
+    const I = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], O = [[x0 - r, z0 - r], [x1 + r, z0 - r], [x1 + r, z1 + r], [x0 - r, z1 + r]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(I[i], I[j], O[j], O[i], k, 0); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = -1;
+  group.add(mesh);
+  disposables.push(geo, mat);
 }
 
 /** Curved spine and individual leaflets, baked into the shared palm batch. */

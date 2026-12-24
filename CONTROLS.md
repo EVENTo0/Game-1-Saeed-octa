@@ -28,12 +28,16 @@ Every one can be moved, resized and faded in Settings → HUD → Customise layo
 | **Aim** | Toggle aim or scope |
 | **OCTA's power** (teal ring, left of the fire button) | The ring fills with charge. Tap when it glows. Stars above it show its level. |
 | **Grenade** | Hold to see the arc, release to throw |
-| **Jump, crouch, reload, med kit** | As shown |
+| **Jump** | Jump. At a wall, crate or ledge up to 2.25 m: climb it |
+| **Crouch** | Crouch. While sprinting: slide |
+| **Reload, med kit** | As shown |
+| *(Duo)* **Stand beside Meera** when she is down | Revive her in 3 seconds |
 | **Item pill** | Pick up, drive or get out |
 | **Second weapon slot** | Swap weapons |
 
 ### Reading the HUD in a fight
 
+- **Shots land exactly on the crosshair**, at any range, hip or aimed.
 - **The crosshair opens and closes with your real shot cone** — it widens while
   you move and while hip firing, and tightens the moment you aim. If it is wide,
   your bullets are going wide.

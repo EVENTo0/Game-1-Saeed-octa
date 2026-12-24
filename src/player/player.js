@@ -127,7 +127,7 @@ export class Player {
     if (this.sliding) {
       // committed: the slide keeps its line, bleeding speed, with a little steering
       const S = CONFIG.slide, k = this.slideTime / S.time;
-      const v = S.end + (S.speed - S.end) * k * k;
+      const v = S.end + (S.speed - S.end) * k;
       let hx = this._slideDir.x + dirX * 1.1 * dt, hz = this._slideDir.z + dirZ * 1.1 * dt;
       const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l;
       this._slideDir = { x: hx, z: hz };
