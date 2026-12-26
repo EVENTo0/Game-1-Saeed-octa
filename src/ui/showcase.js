@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {buildSaeed,buildOcta} from '../player/characters.js';
 import {ProceduralAnimator} from '../player/animator.js';
+import {wearHat} from '../player/hats.js';
 import {buildWeaponModel} from '../weapons/weaponModels.js';
 
 // A poster painted once at startup. Animated 3D actors and airborne dust are
@@ -93,22 +94,28 @@ export class Showcase{
   }
   this.time=0;this.spin=0;
  }
+ /** Wardrobe choices; `pose` plays only while one is being tried on. */
+ setLook(look,pose=null){
+  this.pose=pose;wearHat(this.octa,look.hat);
+  if(this.wrap!==look.wrap){this.wrap=look.wrap;if(this.gun){this.gun.root.removeFromParent();this.gun.dispose();this.gun=buildWeaponModel('OCTA_AR',look.wrap);this.hero?.rig.weaponSocket.add(this.gun.root)}}
+ }
  draw(renderer,dt,skin,dye,splash,rtl){
   if(!this.hero||this.skin!==skin){
    if(this.hero){this.scene.remove(this.hero.root);this.hero.dispose()}
    this.skin=skin;this.hero=buildSaeed(skin);this.scene.add(this.hero.root);
-   this.gun??=buildWeaponModel('OCTA_AR');this.hero.rig.weaponSocket.add(this.gun.root);this.anim=new ProceduralAnimator(this.hero.rig);
+   this.gun??=buildWeaponModel('OCTA_AR',this.wrap??null);this.hero.rig.weaponSocket.add(this.gun.root);this.anim=new ProceduralAnimator(this.hero.rig);
   }
   this.time+=dt;const t=this.time,a=innerWidth/innerHeight;
   const cam=this.cam,hero=this.hero.root,r=this.hero.rig;
   const z=splash?2.44:4.85;
   cam.aspect=a;cam.position.set(0,splash?1.49:1.24,z);
   cam.lookAt(0,splash?1.36:1.02,0);cam.updateProjectionMatrix();
-  const x=splash?(rtl?-1:1)*a*z*.087:0;
+  const x=splash?(rtl?-1:1)*a*z*.087:this.side?(rtl?-1:1)*a*z*.105:0;
   hero.position.x=x;this.base.position.x=x;
   this.spin*=Math.exp(-dt*1.8);
   hero.rotation.y=(rtl?.31:-.31)+.10*Math.sin(.74*t)+this.spin;
-  this.anim.update(dt,{speed:0,armed:true});
+  this.anim.play(this.pose?'Victory':'Idle');this.gun.root.visible=!this.pose;
+  this.anim.update(dt,{speed:0,armed:true,pose:this.pose});
   r.head.rotation.y+=.2*Math.sin(1.1*t)-hero.rotation.y*.25;
   r.spine.rotation.z=.02*Math.sin(1.9*t);
   const o=this.octa.root;

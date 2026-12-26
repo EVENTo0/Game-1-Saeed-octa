@@ -1113,3 +1113,33 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 #boss i{display:block;height:100%;background:linear-gradient(90deg,#ff7a3c,#ffc36b);transition:width .15s}
 #boss.open>div{border-color:#ffe27a;box-shadow:0 0 9px #ffe27a}
 #hud.bossfight #quest-chip,#hud.bossfight #coach-hint{visibility:hidden}
+
+/* ---------- 1.5: Path of Stars and wardrobe. The hero stays in view beside the card. ---------- */
+#btn-wardrobe{position:absolute;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);min-height:31px;padding:4px 13px;border-radius:90px;border:1px solid #ffcf7a99;background:#0d1431d1;color:#ffe6b0;font:800 12px system-ui;cursor:pointer;white-space:nowrap}
+#btn-wardrobe b{color:#3ff0dc}
+#menu #lobby-film{left:calc(50% + 86px);top:max(8px,env(safe-area-inset-top));width:31px;min-height:31px;padding:0;font-size:0}
+#menu #lobby-film::before{content:'▶';font-size:12px}
+#win-xp,#lose-xp{min-height:0}
+@media(max-height:460px){#win-xp,#lose-xp{max-height:calc(100dvh - 118px);overflow:auto;touch-action:pan-y}}
+#wardrobe{z-index:45;display:flex;justify-content:flex-start;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))}
+#wardrobe.hidden{display:none}
+.wd-card{width:min(58vw,600px);display:flex;flex-direction:column;gap:7px;padding:10px 13px;border-radius:16px;background:linear-gradient(150deg,#16224ef2,#0b1130f5);border:1px solid #ffcf7a44;min-height:0}
+.wd-card header{display:flex;align-items:center;gap:10px}.wd-card h2{margin:0;font-size:17px;color:#ffe0a0;flex:1}
+#wd-pearls{color:#d9f6ff;font-size:14px}
+.wd-card button{font-family:inherit;color:#eef3ff;background:#ffffff0f;border:1px solid #ffffff2b;border-radius:10px;cursor:pointer}
+#wd-back{min-height:34px;padding:4px 14px;font-weight:700}
+.wd-tabs{display:flex;gap:4px;overflow-x:auto}.wd-tabs button{flex:1;min-height:32px;padding:3px 8px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.wd-tabs [aria-selected=true]{background:#3ff0dc26;border-color:#3ff0dc99;color:#7ff7ea}
+.wd-body{overflow:auto;min-height:0;flex:1;touch-action:pan-y}
+.wd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:7px}
+.wd-item{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 5px;min-height:84px;font-size:12px;line-height:1.35}
+.wd-item i{width:100%;height:30px;border-radius:7px;background:var(--sw);display:grid;place-items:center;font-style:normal;font-size:17px}
+.wd-item small{font-size:11px;color:#b9c6ec}.wd-item.own small{color:#7ff7ea}.wd-item.on{border-color:#3ff0dc;box-shadow:inset 0 0 0 1px #3ff0dc}.wd-item.locked i{opacity:.55}
+.wd-path{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:6px;touch-action:pan-x}
+.wd-tier{flex:0 0 84px;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 5px;border-radius:11px;background:#ffffff0a;border:1px solid #ffffff1f;font-size:11.5px;line-height:1.35;text-align:center;color:#dbe4ff}
+.wd-tier i{width:100%;height:34px;border-radius:7px;background:var(--sw);display:grid;place-items:center;font-style:normal;font-size:15px}
+.wd-tier.done{border-color:#3ff0dc88;background:#3ff0dc14}.wd-tier.next{border-color:#ffcf7a}
+.wd-bar{height:7px;border-radius:4px;background:#ffffff1c;overflow:hidden;margin:4px 0 9px}.wd-bar i{display:block;height:100%;background:linear-gradient(90deg,#ffcf7a,#3ff0dc)}
+#wd-note{margin:0;font-size:12px;color:#c9d6f8;min-height:18px}
+.path-row{font-size:12.5px;color:#ffe0a0;font-weight:700}
+@media(max-width:680px) and (orientation:portrait){#wardrobe{align-items:flex-end}.wd-card{width:100%;max-height:56dvh}}

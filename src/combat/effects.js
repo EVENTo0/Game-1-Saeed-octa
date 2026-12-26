@@ -20,6 +20,7 @@ export class EffectsSystem {
 
     this.tracerGeo = new THREE.BoxGeometry(0.022, 0.022, 1);
     this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.mineMat = this.tracerMat.clone();        // Saeed's own, in the colour he chose
     this.tracers = [];
     for (let i = 0; i < POOL.tracer; i++) {
       const m = new THREE.Mesh(this.tracerGeo, this.tracerMat);
@@ -107,8 +108,9 @@ export class EffectsSystem {
     for (const e of arr) if (e.life <= 0) return e;
     return arr[0];
   }
-  tracer(from, to) {
+  tracer(from, to, mine = false) {
     const e = this._take(this.tracers);
+    e.mesh.material = mine ? this.mineMat : this.tracerMat;
     const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
     const len = Math.max(0.2, Math.hypot(dx, dy, dz));
     e.mesh.position.set(from.x + dx / 2, from.y + dy / 2, from.z + dz / 2);
@@ -172,7 +174,7 @@ export class EffectsSystem {
   }
   dispose() {
     [...this.tracers, ...this.impacts, ...this.flashes].forEach((e) => this.scene.remove(e.mesh));
-    this.tracerGeo.dispose(); this.tracerMat.dispose();
+    this.tracerGeo.dispose(); this.tracerMat.dispose(); this.mineMat.dispose();
     this.impactGeo.dispose(); this.impactMat.dispose(); this.bloodMat.dispose();
     this.flashMat.dispose(); this.flashTex.dispose(); this.dustTex.dispose();
     for (const e of this.dust) { this.scene.remove(e.mesh); e.mesh.material.dispose(); }

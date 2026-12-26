@@ -20,6 +20,7 @@ import { ThirdPersonCamera } from '../camera/thirdPersonCamera.js';
 import { EffectsSystem } from '../combat/effects.js';
 import { traceShot, spreadDir } from '../combat/hitscan.js';
 import { computeAimAssist, viewFromPlayer } from '../combat/aimAssist.js';
+import { wearHat } from '../player/hats.js';
 import { Duo, bodyAngle } from '../octa/duo.js';
 import { LEVELS } from './levels.js';
 import { Guardian, GUARD } from '../octa/guardian.js';
@@ -112,6 +113,7 @@ export class Game {
     this.route = null;
     this.planeT = 0;
     this.cinematic = null;      // { pos, look } for story shots
+    this.look = { wrap: null, tracer: 0xffd98a, hat: 'crown', pose: 'cheer' };
     this.timeScale = 1;         // slow motion on defeat
     this.saver = 0; this.fogScale = 1; this.autoSmooth = true;
     this._recoil = { pitch: 0, yaw: 0 }; this._steps = {}; this.noises = [];
@@ -746,7 +748,7 @@ export class Game {
     if (this.weaponMesh) { socket.remove(this.weaponMesh.root); this.weaponMesh.dispose?.(); this.weaponMesh = null; }
     const w = this.player.inventory.weapon;
     if (!w) return;
-    this.weaponMesh = buildWeaponModel(w.id);
+    this.weaponMesh = buildWeaponModel(w.id, this.look.wrap);
     socket.add(this.weaponMesh.root);
     this._buildViewModel();
   }
@@ -756,7 +758,7 @@ export class Game {
     if (this.viewModel) { cam.remove(this.viewModel.root); this.viewModel.dispose?.(); this.viewModel = null; }
     const w = this.player.inventory.weapon;
     if (!w || !this.cam.firstPerson) return;
-    this.viewModel = buildWeaponModel(w.id);
+    this.viewModel = buildWeaponModel(w.id, this.look.wrap);
     const r = this.viewModel.root;
     r.rotation.y = Math.PI;                   // models point down +Z, the camera looks down -Z
     r.scale.setScalar(0.62);
@@ -1138,7 +1140,7 @@ export class Game {
       else if (p.climbing) anim.play(AnimState.CLIMB);
       else if (p.sliding) anim.play(AnimState.SLIDE);
     }
-    anim.update(dt, { speed: p.speed, aiming: p.aiming, pitch: p.pitch, armed: !!w, moveAngle: p.moveAngle });
+    anim.update(dt, { speed: p.speed, aiming: p.aiming, pitch: p.pitch, armed: !!w, moveAngle: p.moveAngle, pose: this.look.pose });
 
     // bots
     this.bots.forEach((bot, i) => {
@@ -1372,7 +1374,7 @@ export class Game {
     for (let i = 0; i < def.pellets; i++) {
       const dir = spreadDir(baseDir, spread, this.rng);
       const hit = traceShot(origin, dir, this.colliders, targets, def);
-      this.effects.tracer(muzzle, hit.point);
+      this.effects.tracer(muzzle, hit.point, true);
       if (hit.kind === 'actor') {
         const bot = this.bots.find((b) => b.id === hit.targetId);
         if (hit.targetId === 'guardian') { this._hitGuardian(hit.damage, hit.zone, hit.point, true); this.effects.impact(hit.point, false); connected = true; continue; }
@@ -1740,6 +1742,14 @@ export class Game {
       this.hud.banner(this.i18n.t('eliminatedBy'), sum.killer, 'bad');
     }
     this.events.emit('match:lose', sum);
+  }
+
+  /** Wardrobe choices: weapon wrap, tracer colour, OCTA's headwear, victory pose. */
+  setLook(look) {
+    this.look = look;
+    this.effects.mineMat.color.setHex(look.tracer);
+    wearHat(this.octa, look.hat);
+    if (this.weaponMesh) this._equipWeaponModel();
   }
 
   /** Swap Saeed's outfit (lobby skin picker). Rebuilds only his model. */

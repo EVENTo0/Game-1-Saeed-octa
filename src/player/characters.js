@@ -348,10 +348,12 @@ export function buildOcta() {
   for(let k=0;k<8;k++){
     const a=k*Math.PI/4;
     const spike=part(new THREE.ConeGeometry(.054,k%2?.101:.158,5),goldM,.152*Math.sin(a),.247,.152*Math.cos(a));
+    spike.userData.crown = true;
     head.add(spike);
   }
   band.position.y=.181;band.scale.setScalar(.92);
   const ruby=part(new THREE.OctahedronGeometry(.039),new THREE.MeshBasicMaterial({color:0x83fff6}),0,.186,.193);
+  ruby.userData.crown = band.userData.crown = true;
   head.add(ruby);
   for(const x of [-.1,.1]){
     const shine=part(new THREE.SphereGeometry(.014,8,6),eye,x-.011,.074,.296);

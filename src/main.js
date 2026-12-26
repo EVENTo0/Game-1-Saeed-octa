@@ -1,3 +1,5 @@
+import { ITEMS, itemById, TIERS } from './meta/wardrobe.js';
+import { buildWardrobe } from './ui/wardrobeScreen.js';
 import { rankOf } from './meta/rank.js';
 import { LEVELS } from './core/levels.js';
 import {bindPerformancePanel} from './ui/performance.js';
@@ -54,7 +56,8 @@ function safeStorage() {
   catch { return null; }
 }
 const profile = new Profile(safeStorage());
-const skinById = (id) => SKINS.find((k) => k.id === id) ?? SKINS[0];
+const skinById = (id) => SKINS.find((k) => k.id === id) ?? ITEMS.find((k) => k.slot === 'skin' && k.id === id) ?? SKINS[0];
+game.setLook(profile.wardrobe.look());
 if (profile.data.skin !== 'classic') game.setSkin(skinById(profile.data.skin));
 // Adapt to frame time on each device.
 game.dynamicResolution = true;
@@ -71,6 +74,7 @@ touch.setEnabled(false);
 let uiState='splash';
 const season=new Season(safeStorage());
 const stage=new Showcase();
+stage.setLook(profile.wardrobe.look());
 const meter = new SessionPerformance();
 bindPerformancePanel(meter, i18n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -122,6 +126,19 @@ game.events.on('signal:done',()=>{if(!stamp('signal'))hud.toast(tr('اكتملت
 game.events.on('quest:done',()=>stamp('coffee'));
 $('spin').ariaLabel=tr('تدوير سعيد','Rotate Saeed');
 $('spin').onclick=()=>{stage.spin=2*Math.PI;audio.pickup()};
+let trySkin = null;
+const wardrobe = buildWardrobe({
+  profile, i18n, audio,
+  onLook(item) {
+    const look = profile.wardrobe.look(item && item.slot !== 'skin' ? { [item.slot]: item.id } : {});
+    trySkin = item?.slot === 'skin' ? item.id : null;
+    stage.setLook(look, item?.slot === 'pose' ? look.pose : null);
+    game.setLook(profile.wardrobe.look());
+    if ((game.skin?.id ?? 'classic') !== profile.data.skin) game.setSkin(skinById(profile.data.skin));
+  },
+  onDone: () => goMenu(),
+});
+$('btn-wardrobe').onclick = () => { if (uiState !== 'menu') return; uiState = 'wardrobe'; screens.show('wardrobe'); wardrobe.open(); };
 function showBook(){
   uiState='season';screens.show('season');
   $('progress33').textContent=season.count+' / 6';
@@ -266,6 +283,7 @@ function renderLobby() {
   $('lv-rank').textContent = `◆ ${i18n.t(`rank_${rk.id}`)} · ${d.rank ?? 0}`;
   $('lv-rank').style.color = rk.color;
   $('app-version').textContent = `v${__APP_VERSION__}`;
+  $('path-tier').textContent = `${profile.wardrobe.tier}/${TIERS}`;
   renderMode();
   if (recoveredFromCrash) {
     $('safe-note').textContent = i18n.t('safeMode');
@@ -513,6 +531,9 @@ function renderResults(prefix, sum) {
   const rr = document.createElement('div'); rr.className = 'rank-row'; rr.style.color = res.rank.rank.color;
   rr.textContent = `◆ ${t(`rank_${res.rank.rank.id}`)} · ${res.rank.points} (${res.rank.delta >= 0 ? '+' : ''}${res.rank.delta})${res.rank.promoted ? ` · ${t('promoted')}` : ''}`;
   xb.append(rr);
+  const pr = document.createElement('div'); pr.className = 'path-row';
+  pr.textContent = `${t('path')}: ${t('atTier')} ${res.path.tier}${res.path.tier > res.path.from ? ` ★ ${t('tierUp')}` : ''} · +${res.path.pearls} ◉${res.path.items.length ? ` · ${res.path.items.map((id) => wardrobe.name(itemById(id))).join('، ')}` : ''}`;
+  xb.append(pr);
   const seals=document.createElement('small');seals.className='result33';seals.textContent=tr('أختام الموسم','Season stamps')+' ◆ '+season.count+'/6';xb.append(seals);
   const startPct = res.leveledUp ? 0 : (res.before.into / res.before.need) * 100;
   fill.style.width = `${startPct}%`;
@@ -773,14 +794,15 @@ function frame(now) {
     // the score follows the fight: percussion while shots are flying, strings otherwise
     const heat = game.stats.shots + game.stats.damage - game.player.health.value;
     if (heat !== lastHeat) { lastHeat = heat; hotUntil = now + 9000; }
-    music.set(['menu', 'splash', 'season', 'story', 'settings'].includes(uiState) ? 'lobby'
+    music.set(['menu', 'splash', 'season', 'wardrobe', 'story', 'settings'].includes(uiState) ? 'lobby'
       : uiState === 'playing' ? (now < hotUntil || game.octaRun.clash ? 'fight' : 'calm')
         : driving ? 'fight' : null);
     if (!document.hidden) music.update();
     if(uiState==='film'){advanceFilm(dt);return}
     if (uiState === 'rally') { rally.frame(dt); return; }
-    if(['splash','menu','season'].includes(uiState)){
-      if(!game.contextLost)stage.draw(game.renderer,dt,skinById(profile.data.skin),dyes[season.dye][1],uiState==='splash',i18n.rtl);
+    if(['splash','menu','season','wardrobe'].includes(uiState)){
+      stage.side = uiState === 'wardrobe';
+      if(!game.contextLost)stage.draw(game.renderer,dt,skinById((uiState==='wardrobe'&&trySkin)||profile.data.skin),dyes[season.dye][1],uiState==='splash',i18n.rtl);
       return;
     }
     const cmd = input.consume();

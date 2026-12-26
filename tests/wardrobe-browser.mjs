@@ -1,0 +1,41 @@
+// 1.5 in a real browser: the Path of Stars and the wardrobe.
+import { chromium, devices } from 'playwright';
+import { createServer } from 'vite';
+const OUT = process.env.OCTAFALL_SHOTS ?? 'tests/screenshots';
+const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }); await server.listen();
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-gl=swiftshader'] });
+const page = await (await browser.newContext({ ...devices['Pixel 5 landscape'], deviceScaleFactor: 1 })).newPage();
+const errors = [], results = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const ok = (n, p, i = '') => { results.push(!!p); console.log(`${p ? 'PASS' : 'FAIL'}  ${n}${i ? ` — ${typeof i === 'string' ? i : JSON.stringify(i)}` : ''}`); };
+const ev = (f, a) => page.evaluate(f, a); const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: `${OUT}/wd-${n}.png` }); };
+const tap = (s) => page.locator(s).tap(); const url = `http://127.0.0.1:${server.httpServer.address().port}/`;
+try {
+  await page.goto(url); await page.waitForFunction(() => globalThis.OCTAFALL);
+  await ev(() => { const S = OCTAFALL; S.profile.data.storySeen = S.profile.data.tutorialDone = true; S.profile.wardrobe.state.pearls = 400; S.goMenu(); }); await page.waitForTimeout(500); await shot('lobby');
+  ok('the lobby offers the path without covering anything', await ev(() => { const r = (i) => document.querySelector(i).getBoundingClientRect(), a = r('#btn-wardrobe'), hit = (b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; return !['#lobby-film', '.lobby-panel', '.lobby-side', '#power-pick'].some((x) => hit(r(x))) && a.height >= 30; }));
+  await tap('#btn-wardrobe');
+  ok('thirty tiers, first one next', await ev(() => document.querySelectorAll('.wd-tier').length === 30 && document.querySelectorAll('.wd-tier.next').length === 1 && !document.querySelector('.wd-tier.done'))); await shot('path');
+  ok('the card leaves the hero in view', await ev(() => { const r = document.querySelector('.wd-card').getBoundingClientRect(); return r.left > innerWidth * 0.33 && r.right <= innerWidth && r.bottom <= innerHeight; }));
+  await tap('[data-tab=hat]'); await tap('[data-item=hat_ghutra]');
+  const t1 = await ev(() => ({ pearls: OCTAFALL.profile.wardrobe.state.pearls, own: OCTAFALL.profile.wardrobe.owns('hat_ghutra'), note: document.getElementById('wd-note').textContent }));
+  ok('one tap tries it on, for free', t1.pearls === 400 && !t1.own && t1.note.includes('الغترة'), t1); await shot('try');
+  await tap('[data-item=hat_ghutra]');
+  ok('a second tap buys and wears it', await ev(() => { const w = OCTAFALL.profile.wardrobe; return w.state.pearls === 250 && w.state.wear.hat === 'hat_ghutra' && OCTAFALL.game.octa.hatKind === 'ghutra'; }));
+  await tap('[data-tab=skin]'); await tap('[data-item=pearl]'); await tap('[data-item=pearl]');
+  ok('too few pearls is said plainly, and nothing changes', await ev(() => OCTAFALL.profile.wardrobe.state.pearls === 250 && OCTAFALL.profile.data.skin === 'classic' && document.getElementById('wd-note').textContent.includes('250'))); await shot('skins');
+  await tap('[data-tab=wrap]'); await tap('[data-item=wrap_teal]'); await tap('[data-item=wrap_teal]'); await tap('[data-tab=pose]'); await tap('[data-item=pose_salute]'); await shot('pose');
+  await tap('#wd-back'); ok('back to the lobby', await page.isVisible('#menu'));
+  const inGame = await ev(() => { const g = OCTAFALL.game; OCTAFALL.startMatch(); g.startMatch({ ground: true, drop: { x: -40, z: 40 } }); g.freezeBots = true; let teal = false; g.weaponMesh.root.traverse((o) => { if (o.material?.color?.getHex() === 0x19b8a6) teal = true; });
+    let botTeal = false; g.botViews[0].weapon.root.traverse((o) => { if (o.material?.color?.getHex() === 0x19b8a6) botTeal = true; }); return { teal, botTeal, hat: g.octa.hatKind, dmg: g.player.inventory.weapon.def.damage, crown: g.octa.rig.head.children.filter((c) => c.userData.crown).every((c) => !c.visible) }; });
+  ok('the match shows it on Saeed and OCTA only, with the same gun', inGame.teal && !inGame.botTeal && inGame.hat === 'ghutra' && inGame.crown && inGame.dmg === 17, inGame);
+  const win = await ev(async () => { const g = OCTAFALL.game; g.bots.forEach((b) => g._damageBot(b, 999, b.chest, 'OCTA_AR', 'head')); const t = performance.now(); while (document.getElementById('victory').classList.contains('hidden') && performance.now() - t < 20000) await new Promise((r) => setTimeout(r, 200)); const w = OCTAFALL.profile.wardrobe; return { tier: w.tier, row: document.querySelector('#win-xp .path-row')?.textContent, own: w.state.owned, fits: ['btn-play-again', 'btn-win-menu'].every((i) => document.getElementById(i).getBoundingClientRect().bottom <= innerHeight) }; });
+  ok('a win moves the path and says what it gave', win.tier >= 2 && win.fits && win.row?.includes(`${win.tier}`) && win.own.includes('tr_teal'), win); await shot('result');
+  await page.reload(); await page.waitForFunction(() => globalThis.OCTAFALL);
+  ok('it is all still there after a reload', await ev(() => OCTAFALL.game.look.hat === 'ghutra' && OCTAFALL.game.look.wrap === 0x19b8a6 && OCTAFALL.profile.wardrobe.tier >= 2));
+  await ev(() => { OCTAFALL.i18n.setLang?.('en'); OCTAFALL.goMenu(); }); await page.waitForTimeout(400);
+  const leak = await ev(async () => { const g = OCTAFALL.game, W = OCTAFALL.profile.wardrobe; W.state.pearls = 5000; document.getElementById('btn-wardrobe').click(); const wait = () => new Promise((r) => setTimeout(r, 120)); const round = async () => { for (const [t, ids] of [['hat', ['hat_halo', 'hat_horns', 'hat_captain', 'hat_crown']], ['wrap', ['wrap_ice', 'wrap_ruby', 'wrap_plain']], ['skin', ['ice', 'ember', 'classic']]]) { document.querySelector(`[data-tab=${t}]`).click(); for (const i of ids) { document.querySelector(`[data-item=${i}]`).click(); await wait(); } } }; await round(); const a = g.renderer.info.memory.geometries; await round(); await round(); return [a, g.renderer.info.memory.geometries]; });
+  ok('trying things on does not pile up on the graphics card', leak[1] <= leak[0] + 2, leak);
+  ok('no script errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+} catch (e) { ok('run completed', false, e.message.split('\n')[0]); }
+const pass = results.filter(Boolean).length; console.log(`\n=== WARDROBE: ${pass}/${results.length} PASS ===`);
+await browser.close(); await server.close(); process.exit(pass === results.length ? 0 : 1);

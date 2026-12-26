@@ -138,6 +138,13 @@ export class ProceduralAnimator {
       }
       case S.VICTORY: {
         const k = Math.sin(t * 5);
+        if (ctx.pose === 'salute') { Object.assign(P, { hold: 0, gait: 0, lean: -0.04, aRx: -1.75, aRz: -0.75, eR: -2.05, aLx: 0.05, aLz: 0.12, eL: -0.1, look: 0 }); break; }
+        if (ctx.pose === 'flex') { Object.assign(P, { hold: 0, gait: 0, lean: -0.1, aRx: -0.35, aLx: -0.35, aRz: -1.6, aLz: 1.6, eR: -1.9 - k * 0.22, eL: -1.9 - k * 0.22, splay: 0.14, thL: -0.12, knL: 0.24, thR: -0.12, knR: 0.24 }); break; }
+        if (ctx.pose === 'ayyala') {            // swaying in line, stick arm rising and falling with the drum
+          const b = Math.sin(t * 3.2);
+          Object.assign(P, { hold: 0, gait: 0, lean: 0.12 + b * 0.12, twist: Math.sin(t * 1.6) * 0.3, look: -Math.sin(t * 1.6) * 0.25, aRx: -1.7 + b * 0.55, aRz: -0.25, eR: -0.55, aLx: -0.35, aLz: 0.35, eL: -1.2, thL: -0.12 - b * 0.1, knL: 0.26 + b * 0.16, thR: -0.12 + b * 0.1, knR: 0.26 - b * 0.16 });
+          break;
+        }
         Object.assign(P, { hold: 0, aRx: -2.75 + k * 0.22, aLx: -2.75 - k * 0.22, aRz: -0.35, aLz: 0.35, eR: -0.4, eL: -0.4, gait: 0, knL: 0.2 + k * 0.14, knR: 0.2 + k * 0.14, thL: -0.1 - k * 0.07, thR: -0.1 - k * 0.07 });
         break;
       }
@@ -189,7 +196,7 @@ export class ProceduralAnimator {
     const planted = r.shinL ? Math.max(h(thL, knL), h(thR, knR)) : BODY.hip;
     const bob = Math.abs(Math.sin(this.phase)) * 0.05 * A;
     const breathe = Math.sin(this.time * 1.9) * 0.006 * (1 - this.stride);
-    const hop = st === AnimState.VICTORY ? Math.max(0, Math.sin(this.time * 5)) * 0.14 : 0;
+    const hop = st === AnimState.VICTORY && (ctx.pose ?? 'cheer') === 'cheer' ? Math.max(0, Math.sin(this.time * 5)) * 0.14 : 0;
     r.hips.position.y = P.plant * planted + (1 - P.plant) * (BODY.hip - P.drop) + bob + hop;
     r.hips.rotation.set(P.back, this.hipYaw, 0);
     const hit = st === AnimState.HIT ? Math.sin(Math.min(1, this.time * 5) * Math.PI) : 0;

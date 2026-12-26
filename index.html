@@ -191,6 +191,7 @@
     <p class="version" id="app-version"></p>
   </div>
 
+  <button id="btn-wardrobe"><span data-i18n="path"></span> <b id="path-tier" dir="ltr"></b></button>
   <button id="lobby-film" data-i18n="teaser"></button>
   <button id="spin" aria-label="OCTA">⟳</button>
   <div class="power-pick" id="power-pick">
@@ -234,6 +235,14 @@
   </div>
 </div>
 
+<section id="wardrobe" class="screen hidden">
+ <div class="wd-card">
+  <header><h2 data-i18n="path"></h2><b id="wd-pearls" dir="ltr"></b><button id="wd-back" data-i18n="back"></button></header>
+  <div class="wd-tabs" role="tablist" id="wd-tabs"></div>
+  <div class="wd-body" id="wd-body"></div>
+  <p id="wd-note" role="status"></p>
+ </div>
+</section>
 <section id="season" class="screen hidden">
  <div class="book33">
   <header><div><small dir="ltr">OCTA &nbsp; / &nbsp; 01</small><h2 data-i18n="tower"></h2></div><b id="progress33" dir="ltr"></b><button id="home33" data-i18n="back"></button></header>

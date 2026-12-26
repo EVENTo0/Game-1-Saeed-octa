@@ -591,7 +591,7 @@ export class HUD {
 /** Simple screen router for splash/menu/settings/pause/victory/defeat. */
 export class Screens {
   constructor() {
-    this.ids = ['splash', 'menu', 'season', 'story', 'settings', 'pause', 'victory', 'defeat'];
+    this.ids = ['splash', 'menu', 'season', 'wardrobe', 'story', 'settings', 'pause', 'victory', 'defeat'];
     this.map = Object.fromEntries(this.ids.map((id) => [id, $(id)]));
   }
   show(id) {

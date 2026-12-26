@@ -28,11 +28,11 @@ function accentMat(c) {
  * material, so a weapon costs three or four draw calls however detailed.
  * Modelled pointing down +Z.
  */
-export function buildWeaponModel(id) {
+export function buildWeaponModel(id, wrap = null) {
   const def = WEAPONS[id];
   const root = new THREE.Group();
   const { metal, polymer, glass } = baseMats();
-  const accent = accentMat(def.color);
+  const accent = accentMat(wrap ?? def.color);
   const box = (w, h, d, x, y, z, mat, rx = 0) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y, z); mesh.rotation.x = rx;

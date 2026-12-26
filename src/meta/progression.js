@@ -1,3 +1,4 @@
+import { Wardrobe } from './wardrobe.js';
 import { applyRank } from './rank.js';
 import { applyMatch, dayIndex } from './challenges.js';
 
@@ -85,11 +86,13 @@ export class Profile {
       const raw = storage?.getItem(key);
       if (raw) this.data = { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
     } catch { /* corrupt or blocked storage: start fresh */ }
+    this.wardrobe = new Wardrobe(this.data, () => this.save());
     if (!this.isUnlocked(this.data.skin)) this.data.skin = 'classic';
   }
   get level() { return levelFromXp(this.data.xp).level; }
   get progress() { return levelFromXp(this.data.xp); }
   isUnlocked(skinId) {
+    if (this.data.path?.owned?.includes(skinId)) return true;
     const s = SKINS.find((k) => k.id === skinId);
     return !!s && s.level <= levelFromXp(this.data.xp).level;
   }
@@ -118,10 +121,11 @@ export class Profile {
     }
     const rank = applyRank(this.data.rank ?? 0, stats, stats.level);
     this.data.rank = rank.points;
+    const path = this.wardrobe.earn({ xp: reward.total, kills: stats.kills, won: stats.won });
     const after = levelFromXp(this.data.xp);
     const newSkins = SKINS.filter((k) => k.level > before.level && k.level <= after.level);
     this.save();
-    return { reward, before, after, leveledUp: after.level > before.level, newSkins, rank, challenges: ch.completed };
+    return { reward, before, after, leveledUp: after.level > before.level, newSkins, rank, path, challenges: ch.completed };
   }
   completeTutorial() { this.data.tutorialDone = true; this.save(); }
   save() {

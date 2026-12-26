@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0 · Path of Stars
+
+- **Path of Stars.** Thirty tiers, moved along by the XP of every match. They
+  pay out by themselves: outfits, weapon wraps, tracer colours, headwear for
+  OCTA, victory poses and pearls. There is no end date.
+- **Wardrobe.** Eight new outfits, five wraps, four tracer colours, four hats
+  for OCTA (ghutra, captain, oryx horns, star halo) and three victory poses,
+  the ayyala among them. One tap tries a thing on, the second wears it or buys
+  it with pearls. Something won after it was bought comes back as pearls.
+- **Earned, never sold.** No purchase exists anywhere in the game, and nothing
+  in the wardrobe changes a match. A test holds that line.
+- **Old saves carry over** with their level, outfit, rank and records.
+- **Results** keep both buttons on screen on short phones.
+- **Tests.** 9 new unit tests (281 in all) and a 12-check browser suite
+  (`npm run smoke:wardrobe`).
+
 ## 1.4.0 · The Sand Guardian
 
 - **A giant in the desert.** About a minute into The Fall and Duo a stone giant
