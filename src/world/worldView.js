@@ -72,6 +72,10 @@ export function buildWorld(map, { quality = 'med' } = {}) {
   const matFrond = M(0x7d9448, null, { weather: 0, roughness: 0.8, material: { side: THREE.DoubleSide } });
   const matWindow = M(C.window, null, { weather: 0, roughness: 0.35, metalness: 0.1 });
   const matWindowLit = M(C.window, null, { weather: 0, roughness: 0.35, metalness: 0.1, material: { emissive: 0xffa850 } });
+  const matHull = M(0xb9875a, null, { roughness: 0.8, material: { side: THREE.DoubleSide } }), matSail = M(0xeadfc4, null, { weather: 0, material: { side: THREE.DoubleSide } });
+  const matLamp = M(0xffe9b0, null, { weather: 0, material: { emissive: 0xffc861, emissiveIntensity: 0.4 } });
+  const matPlank = M(0xc2a07a, null, { roughness: 0.85 });
+  let sweep = null, foam = null;
   let windowN = 0;
   const pane = () => (windowN++ % 5 < 3 ? matWindowLit : matWindow);      // most homes are awake after dark
   const matSandbag = M(0xb9a27a, 'cloth');
@@ -96,12 +100,12 @@ export function buildWorld(map, { quality = 'med' } = {}) {
     // keep the playable middle flat so dunes never fight the collision boxes
     const falloff = Math.min(1, Math.max(0, (Math.max(Math.abs(x), Math.abs(y)) - HALF - 6) / 45));
     // gentle swell only: steep out-of-bounds dunes read as a dark band in front of the mountains
-    const dune = Math.sin(x * 0.035) * Math.cos(y * 0.028) * 1.2
+    const dune = map.island ? -2 : Math.sin(x * 0.035) * Math.cos(y * 0.028) * 1.2
       + Math.sin(x * 0.011 + y * 0.013) * 1.6 + 0.6;
     pos.setZ(i, dune * falloff);
   }
   groundGeo.computeVertexNormals();
-  const matSand = M(C.sand, 'sand', { normalScale: 0.8, weather: 0.5 });
+  const matSand = M(map.island ? 0xe6dcc6 : C.sand, 'sand', { normalScale: 0.8, weather: 0.5 });
   const ground = new THREE.Mesh(groundGeo, matSand);
   ground.userData.worldUV = false;          // plane UVs already tile correctly
   ground.rotation.x = -Math.PI / 2;
@@ -111,7 +115,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
 
   // darker, packed ground under every named location to break up the expanse
   const patchGeo = new THREE.CircleGeometry(1, 28);
-  const matSandDark = M(C.sandDark, 'sand', { normalScale: 0.6, weather: 0.5 });
+  const matSandDark = M(map.island ? 0xb9b48f : C.sandDark, 'sand', { normalScale: 0.6, weather: 0.5 });
   disposables.push(patchGeo);
   for (const p of map.pois ?? [{ x: -30, z: -40, r: 46 }]) {
     const patch = new THREE.Mesh(patchGeo, matSandDark);
@@ -501,6 +505,69 @@ export function buildWorld(map, { quality = 'med' } = {}) {
         m.receiveShadow = true;
         group.add(m); break;
       }
+      case 'pier': {
+        boxMesh(matPlank, p.x, 0.42, p.z, p.w, 0.16, p.d);
+        const long = p.w > p.d, L = long ? p.w : p.d, n = Math.max(2, Math.round(L / 5));
+        for (let i = 0; i <= n; i++) for (const s of [-1, 1]) {
+          const o = (i / n - 0.5) * (L - 0.5), e = s * ((long ? p.d : p.w) / 2 - 0.12);
+          boxMesh(matPlank, p.x + (long ? o : e), 0.3, p.z + (long ? e : o), 0.22, i % 2 ? 0.6 : 1.5, 0.22);
+        }
+        break;
+      }
+      case 'dhow': {
+        // hull from five ribs, tapering and rising to a raked bow; a wreck lies heeled over
+        const g = new THREE.Group(), ribs = [[-5.2, 0.55, 1.95], [-3.4, 1.25, 1.6], [0, 1.4, 1.45], [3.2, 1.05, 1.75], [5.4, 0.1, 2.5]], v = [];
+        const at = (r, s, top) => [r[0], top ? r[2] : 0.02, s * r[1] * (top ? 1 : 0.4)];
+        const tri = (...q) => q.forEach((c) => v.push(...c));
+        for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+          const a = at(ribs[i], s, 0), b = at(ribs[i + 1], s, 0), c = at(ribs[i + 1], s, 1), d = at(ribs[i], s, 1);
+          if (s > 0) { tri(a, b, c); tri(a, c, d); } else { tri(a, c, b); tri(a, d, c); }
+        }
+        for (let i = 0; i < 4; i++) { const y = (r, s) => [r[0], r[2] - 0.35, s * r[1] * 0.92]; tri(y(ribs[i], -1), y(ribs[i], 1), y(ribs[i + 1], 1)); tri(y(ribs[i], -1), y(ribs[i + 1], 1), y(ribs[i + 1], -1)); }
+        tri(at(ribs[0], -1, 0), at(ribs[0], 1, 0), at(ribs[0], 1, 1)); tri(at(ribs[0], -1, 0), at(ribs[0], 1, 1), at(ribs[0], -1, 1));
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); geo.computeVertexNormals();
+        disposables.push(geo); g.add(new THREE.Mesh(geo, matHull));
+        const bar = (w, h, d, x, y, z, rz = 0) => { const m = new THREE.Mesh(wallGeo, matWood); m.scale.set(w, h, d); m.position.set(x, y, z); m.rotation.z = rz; g.add(m); };
+        bar(1.7, 0.9, 1.5, -3.9, 1.95, 0);
+        if (p.wreck) { bar(0.18, 3, 0.18, 0.6, 2.4, 0, -0.5); g.rotation.set(0.3, p.rot, 0, 'YXZ'); g.position.set(p.x, -0.15, p.z); } else {
+          bar(0.2, 6.4, 0.2, 0.6, 4.3, 0, -0.12); bar(6.6, 0.13, 0.13, 0.6, 6.1, 0, 0.62);
+          const sail = new THREE.BufferGeometry(); sail.setAttribute('position', new THREE.Float32BufferAttribute([-2, 4.2, 0.1, 3.2, 8, 0.1, -1.6, 2.2, 0.55], 3)); sail.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2)); sail.computeVertexNormals();
+          disposables.push(sail); g.add(new THREE.Mesh(sail, matSail)); g.rotation.y = p.rot; g.position.set(p.x, 0, p.z);
+        }
+        group.add(g); break;
+      }
+      case 'lighthouse': {
+        const K = 1.4;                      // tall enough to see from every shore
+        const cyl = (r0, r1, h, y, mat, n = 18) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h * K, n), mat); m.position.set(p.x, p.base + y * K, p.z); m.castShadow = true; group.add(m); };
+        for (let i = 0; i < 6; i++) cyl(2.55 - i * 0.17, 2.72 - i * 0.17, 2.9, 1.45 + i * 2.9, i % 2 ? matBarn : matPlaster);
+        cyl(2.7, 1.8, 0.7, 17.7, matStone); cyl(2.75, 2.75, 0.12, 18.6, matSteel);
+        cyl(1.15, 1.15, 2, 19.2, matLamp, 12); cyl(0.12, 1.75, 1.3, 20.9, matBarn, 12);
+        for (let i = 0; i < 8; i++) { const a = i * 0.785; boxMesh(matSteel, p.x + Math.cos(a) * 1.35, p.base + 19.2 * K, p.z + Math.sin(a) * 1.35, 0.1, 2 * K, 0.1); }
+        // two sweeping shafts: additive cones, no real light, so night stays cheap
+        const cone = new THREE.CylinderGeometry(1, 11, 150, 14, 1, true).rotateZ(Math.PI / 2).translate(-75, 0, 0);
+        const ray = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+        sweep = new THREE.Group(); sweep.position.set(p.x, p.base + 19.2 * K, p.z); sweep.rotation.order = 'YXZ'; sweep.rotation.z = 0.05; sweep.userData.ray = ray;
+        const twin = mergeGeometries([cone, cone.clone().rotateY(Math.PI)], false); disposables.push(twin); sweep.add(new THREE.Mesh(twin, ray)); group.add(sweep);
+        const orb = new THREE.SphereGeometry(4.2, 14, 10), om = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+        sweep.add(new THREE.Mesh(orb, om)); disposables.push(orb, om);
+        disposables.push(cone, ray); break;
+      }
+      case 'ocean': {
+        const sm = new THREE.MeshStandardMaterial({ color: C.sea, transparent: true, opacity: 0.93, roughness: 0.08, metalness: 0.15 }); disposables.push(sm);
+        const F = 900, h = p.half;
+        const sheets = [[0, -h - F / 2, 2 * (h + F), F], [0, h + F / 2, 2 * (h + F), F], [-h - F / 2, 0, F, 2 * h], [h + F / 2, 0, F, 2 * h]].map(([x, z, w, d]) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, 0.3, z));
+        const water = mergeGeometries(sheets, false); sheets.forEach((g) => g.dispose()); disposables.push(water);
+        const wm = new THREE.Mesh(water, sm); wm.frustumCulled = false; group.add(wm);
+        // shallows and a line of foam: two square rings, one mesh each
+        const band = (a, b, y, color, opacity) => {
+          const v = []; for (let i = 0; i < 4; i++) { const c = (r, j) => { const q = Math.PI / 4 + j * Math.PI / 2; return [Math.cos(q) * r * Math.SQRT2, y, Math.sin(q) * r * Math.SQRT2]; }; v.push(...c(a, i), ...c(a, i + 1), ...c(b, i + 1), ...c(a, i), ...c(b, i + 1), ...c(b, i)); }
+          const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+          const mt = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }); disposables.push(g, mt);
+          const m = new THREE.Mesh(g, mt); m.renderOrder = 1; group.add(m); return m;
+        };
+        band(h - 11, h + 26, 0.33, 0x5fd6cf, 0.3); foam = band(h - 12.5, h - 10.6, 0.35, 0xffffff, 0.55);
+        break;
+      }
       case 'sea': {
         const W = 180, D = (map.half ?? 260) * 2 + 200;
         const sg = new THREE.PlaneGeometry(W, D);
@@ -520,7 +587,7 @@ export function buildWorld(map, { quality = 'med' } = {}) {
   disposables.push(bGeo);
   const bMat = M(0xc7a273, 'sand');                // a low sand berm, not a dark wall
   for (const c of map.colliders) {
-    if (c.tag !== 'bounds') continue;
+    if (c.tag !== 'bounds' || map.island) continue;           // an island ends in water, not a berm
     const m = new THREE.Mesh(bGeo, bMat);
     m.position.set(c.x, 0.5, c.z);
     m.scale.set(c.hw * 2 + 4, 1.0, c.hd * 2 + 4);
@@ -537,7 +604,11 @@ export function buildWorld(map, { quality = 'med' } = {}) {
     setGlow(k) {
       matWindowLit.emissiveIntensity = k * 1.5;
       lamps.set(k);
+      matLamp.emissiveIntensity = 0.4 + k * 2.4;
+      if (sweep) { sweep.visible = k > 0.1; sweep.userData.ray.opacity = Math.min(0.2, k * 0.14); }
     },
+    /** Moving parts: the lighthouse beam. */
+    animate(t) { if (sweep) sweep.rotation.y = t * 0.45; if (foam) { const s = 1 + Math.sin(t * 0.7) * 0.006; foam.scale.set(s, 1, s); } },
     textures,
     dispose() {
       group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });

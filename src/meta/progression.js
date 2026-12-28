@@ -116,7 +116,7 @@ export class Profile {
     this.data.matches += 1;
     this.data.kills += stats.kills;
     if (stats.won) this.data.wins += 1;
-    if (stats.mode !== 'clash' && stats.placement > 0 && (this.data.bestPlacement === 0 || stats.placement < this.data.bestPlacement)) {
+    if (!['clash', 'control'].includes(stats.mode) && stats.placement > 0 && (this.data.bestPlacement === 0 || stats.placement < this.data.bestPlacement)) {
       this.data.bestPlacement = stats.placement;
     }
     const rank = applyRank(this.data.rank ?? 0, stats, stats.level);

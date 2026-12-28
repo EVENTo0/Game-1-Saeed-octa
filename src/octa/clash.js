@@ -42,11 +42,11 @@ export class Clash {
     }
     return back;
   }
-  get score() { return this.scores.get(PLAYER); }
+  get score() { return Math.floor(this.scores.get(PLAYER)); }
   respawnIn(id = PLAYER) { return this.queue.get(id) ?? 0; }
   /** Highest first; the player takes ties so a shared top score is a win. */
   ranking() {
-    return [...this.scores].map(([id, score]) => ({ id, score }))
+    return [...this.scores].map(([id, score]) => ({ id, score: Math.floor(score) }))
       .sort((a, b) => b.score - a.score || (a.id === PLAYER ? -1 : b.id === PLAYER ? 1 : 0));
   }
   get place() { return this.ranking().findIndex((r) => r.id === PLAYER) + 1; }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.0 · Beacon Isle
+
+- **A second island.** Beacon Isle: 320 m across with the sea on every side.
+  A lighthouse whose beam sweeps the whole island at night, a harbour with
+  dhows, pearl beds crossed by piers, a sea fort, a wreck, a divers' village
+  and Tide Market. Its storm is smaller and quicker, so a match is shorter.
+  It opens at night. Pick it above the drop map; every mode but the range
+  plays on it, and Uncle Mansour came along.
+- **Control.** A fifth mode, on either island. A lit circle moves every 42
+  seconds. Alone inside it you earn a point a second; share it and nobody
+  does. First to 60 in four minutes, with respawns. Rivals go for the circle.
+- **One island in memory at a time.** Changing islands frees the old one
+  first. Going back and forth leaves nothing behind on the graphics card.
+- **Tests.** 11 new unit tests (292 in all) and a 9-check browser suite
+  (`npm run smoke:isle`).
+
 ## 1.5.0 · Path of Stars
 
 - **Path of Stars.** Thirty tiers, moved along by the XP of every match. They

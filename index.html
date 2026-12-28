@@ -169,6 +169,7 @@
       <button type="button" data-mode="fall" data-i18n="modeFall">السقوط</button>
       <button type="button" data-mode="duo" data-i18n="modeDuo">الثنائي</button>
       <button type="button" data-mode="clash" data-i18n="modeClash">المواجهة</button>
+      <button type="button" data-mode="control" data-i18n="modeControl">السيطرة</button>
       <button type="button" data-mode="range" data-i18n="modeRange">التدريب</button>
     </div>
     <button class="menu-btn primary play" id="btn-play">
@@ -203,6 +204,11 @@
     <p id="power-note"></p>
   </div>
   <div class="lobby-side">
+    <div class="map-pick" id="map-pick" role="group"><button type="button" data-map="desert" data-i18n="map_desert"></button><button type="button" data-map="isle" data-i18n="map_isle"></button></div>
+    <section class="side-card" id="control-card" hidden>
+      <h3 data-i18n="modeControl"></h3>
+      <p data-i18n="controlRules"></p>
+    </section>
     <section class="side-card" id="clash-card" hidden>
       <h3 data-i18n="clashTitle">المواجهة</h3>
       <p data-i18n="clashRules"></p>

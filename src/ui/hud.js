@@ -384,6 +384,11 @@ export class HUD {
       if (!outside) this.el.zoneLabel.textContent = t('raceTime');
       this.el.zoneTimer.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       this.el.zoneChip.classList.toggle('warn', outside || s <= 20);
+      if (clash.control && !outside) {
+        const h = clash.hill, d = h ? Math.max(0, Math.round(Math.hypot(h.x - p.pos.x, h.z - p.pos.z) - clash.cfg.hill)) : 0;
+        this.el.zoneLabel.textContent = !h ? t('raceTime') : t(clash.contested && d === 0 ? 'hillShared' : clash.holder === 'player' ? 'hillMine' : 'hillGo');
+        if (h) this.el.zoneTimer.textContent = d ? `${d}m` : `${Math.max(0, Math.ceil(clash.left))}`;
+      }
     }
     const range = !!game.range?.active;
     this.el.hud.classList.toggle('range', range);
@@ -468,6 +473,8 @@ export class HUD {
     };
     marker(game.zone.targetCenter ?? game.zone.center, '#3ff0dc');
     if (game.airdrop?.active) marker(game.airdrop.pos, '#f2c14e');
+    const hill = game.octaRun?.clash?.hill;
+    if (hill) marker(hill, '#ffffff');
     if (game.guardian?.alive) marker(game.guardian.pos, '#ff9b5a');
     // what Saeed just heard: gunfire in red, footsteps in white
     for (const n of game.noises ?? []) if (game.time - n.t < 1.1) marker(n, n.kind === 'shot' ? '#ff5a6e' : '#ffffff');

@@ -171,6 +171,7 @@ $('btn-season').onclick=showBook;$('home33').onclick=()=>goMenu();
 
 function goSplash() { uiState = 'splash'; screens.show('splash'); hud.show(false); setPlaying(false); }
 function goMenu() {
+  if (game.map.id !== prefs.map) { game.loadMap(prefs.map); dropPoint = null; coffee = false; }
   guard.markClean();
   uiState = 'menu';
   signalRun=false;
@@ -201,6 +202,7 @@ const story = {
   i: 0, timer: 0,
   open() {
     uiState = 'story';
+    game.loadMap('desert');               // the story is told on the big island
     const spot = game.map.spawns.showcase;
     Object.assign(game.player.pos, {x: spot.x, y: 0, z: spot.z});
     game.octa.root.position.set(spot.x - .74, 1.45, spot.z + .7);
@@ -232,7 +234,7 @@ const story = {
     if (game.atmosphere !== 'dusk') game.setAtmosphere('dusk');
     profile.data.storySeen = true;
     profile.save();
-    if (play) { chooseDrop(game.map.spawns.coffeeDrop,true); startMatch(); }
+    if (play) { settings.set('map', 'desert'); chooseDrop(game.map.spawns.coffeeDrop,true); startMatch(); }
     else goMenu();
   },
 };
@@ -313,12 +315,15 @@ function renderLobby() {
 
 // Match type and OCTA's power are remembered between sessions.
 function renderMode() {
-  const clash = prefs.mode === 'clash';
+  const clash = prefs.mode === 'clash', control = prefs.mode === 'control';
+  for (const b of $('map-pick').children) b.setAttribute('aria-pressed', String(b.dataset.map === prefs.map));
+  $('map-pick').hidden = prefs.mode === 'range';
+  $('control-card').hidden = !control;
   for (const b of $('mode-pick').children) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
-  $('mode-sub').textContent = i18n.t({ clash: 'modeClashSub', duo: 'modeDuoSub', range: 'modeRangeSub' }[prefs.mode] ?? 'modeSolo');
+  $('mode-sub').textContent = i18n.t({ clash: 'modeClashSub', duo: 'modeDuoSub', range: 'modeRangeSub', control: 'modeControlSub' }[prefs.mode] ?? (prefs.map === 'isle' ? 'modeSoloIsle' : 'modeSolo'));
   $('clash-card').hidden = !clash;
   $('duo-card').hidden = prefs.mode !== 'duo';
-  $('drop-card').hidden = clash || prefs.mode === 'range';
+  $('drop-card').hidden = clash || control || prefs.mode === 'range';
   $('range-card').hidden = prefs.mode !== 'range';
   for (const b of document.querySelectorAll('#power-pick [data-power]')) {
     b.setAttribute('aria-pressed', String(b.dataset.power === prefs.power));
@@ -330,8 +335,21 @@ $('mode-pick').addEventListener('click', (e) => {
   const m = e.target.closest('[data-mode]')?.dataset.mode;
   if (!m) return;
   settings.set('mode', m);
-  if (m === 'clash' || m === 'range') chooseDrop(null);
+  if (m === 'clash' || m === 'control' || m === 'range') chooseDrop(null);
   audio.pickup(); renderMode();
+});
+/** The island in memory follows the picker, so the drop map is always the real one. */
+function useMap(id) {
+  if (!game.loadMap(id)) return;
+  chooseDrop(null);
+  game.planRoute(null);
+  drawDropMap();
+}
+$('map-pick').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-map]')?.dataset.map;
+  if (!id || id === prefs.map) return;
+  settings.set('map', id); audio.pickup(); renderMode();
+  setTimeout(() => { if (uiState === 'menu') useMap(prefs.map); }, 40);          // let the button light up first
 });
 $('power-pick').addEventListener('click', (e) => {
   const id = e.target.closest('[data-power]')?.dataset.power;
@@ -367,15 +385,17 @@ function chooseDrop(point, isCoffee=false, routeThrough=true) {
 $('drop-coffee').onclick = () => chooseDrop(game.map.spawns.coffeeDrop,true);
 $('drop-auto').onclick = () => chooseDrop(null);
 const dropCanvas = $('drop-map');
-const MAP_HALF = game.map.half ?? 110;
+let MAP_HALF = game.map.half ?? 110;
 
 function drawDropMap() {
+  MAP_HALF = game.map.half ?? 110;
   const ctx = dropCanvas.getContext('2d');
   const W = dropCanvas.width;
   const k = W / (MAP_HALF * 2);
   const px = (x) => (x + MAP_HALF) * k;
   const pz = (z) => (z + MAP_HALF) * k;
-  ctx.fillStyle = '#b89668'; ctx.fillRect(0, 0, W, W);
+  ctx.fillStyle = game.map.island ? '#1f6f8f' : '#b89668'; ctx.fillRect(0, 0, W, W);
+  if (game.map.island) { const m = 13 * k; ctx.fillStyle = '#b89668'; ctx.fillRect(m, m, W - 2 * m, W - 2 * m); }
   const o = game.map.oasis;
   ctx.fillStyle = '#3f9fb0';
   ctx.beginPath(); ctx.arc(px(o.x), pz(o.z), o.r * k, 0, Math.PI * 2); ctx.fill();
@@ -467,9 +487,10 @@ function startMatch() {
   canvas.classList.remove('desat');
   $('confetti').replaceChildren();
   // story errands always run on the full island
-  const mode = signalRun || (coffee && prefs.mode === 'clash') ? 'fall' : prefs.mode;
+  const mode = signalRun || (coffee && ['clash', 'control'].includes(prefs.mode)) ? 'fall' : prefs.mode;
   const power = prefs.power;
-  game.startMatch(signalRun?{drop:{x:-158,z:-166},ground:true,signal:true,coffee:true,power}:{ drop: dropPoint, route: game.route, coffee, mode, power });
+  game.startMatch(signalRun?{drop:{x:-158,z:-166},ground:true,signal:true,coffee:true,power}:{ drop: dropPoint, route: game.route, coffee, mode, power, map: prefs.map });
+  if (mode === 'control') hud.titleCard(i18n.t('modeControl'), i18n.t('modeControlSub'));
   if (mode === 'range') hud.titleCard(i18n.t('rangeTitle'), i18n.t('modeRangeSub'));
   if (mode === 'clash') hud.titleCard(i18n.t('clashTitle'), i18n.t('modeClashSub'));
   coach.start();
@@ -495,7 +516,7 @@ function resumeMatch() {
 
 // ------------------------------------------------------------------ results
 function renderResults(prefix, sum) {
-  const clash = sum.mode === 'clash';
+  const clash = sum.mode === 'clash' || sum.mode === 'control';
   if(!clash && sum.placement>0 && sum.placement<=3)stamp('survivor');
   $('call33').hidden=true;
   const t = (k) => i18n.t(k);
@@ -571,7 +592,7 @@ game.events.on('match:win', (sum) => {
 });
 game.events.on('match:lose', (sum) => {
   coach.stop();
-  if (sum.mode !== 'clash') canvas.classList.add('desat');
+  if (!['clash', 'control'].includes(sum.mode)) canvas.classList.add('desat');
   renderResults('lose', sum);
   setTimeout(() => {
     if (game.state !== MatchState.LOST) return;

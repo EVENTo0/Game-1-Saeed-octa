@@ -11,7 +11,7 @@ export function box(x, z, w, d, top, tag = 'solid', bottom = 0) {
 }
 
 /** Small deterministic PRNG so the map is identical on every device. */
-function mulberry(seed) {
+export function mulberry(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;

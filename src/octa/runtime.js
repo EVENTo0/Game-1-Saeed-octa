@@ -3,6 +3,7 @@ import { CONFIG } from '../core/config.js';
 import { OctaPower, ENERGY } from './powers.js';
 import { Starfall, STARFALL } from './starfall.js';
 import { Clash, CLASH, PLAYER, pickSpawn } from './clash.js';
+import { Control } from './control.js';
 import { SafeZone } from '../zone/zone.js';
 import { NavGrid } from '../ai/navgrid.js';
 import { haptics } from '../ui/haptics.js';
@@ -49,6 +50,8 @@ export class OctaRuntime {
     this.marks.frustumCulled = false; this.marks.renderOrder = 12; this.marks.count = 0;
     scene.add(this.marks);
     // the star: hot core, soft halo, trail while it falls, beam once it is down
+    this.hillRing = add(new THREE.Mesh(new THREE.RingGeometry(0.955, 1, 64).rotateX(-Math.PI / 2), basic(0xffffff, 0.95, { side: THREE.DoubleSide, fog: false })));
+    this.hillWall = add(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 9, 48, 1, true).translate(0, 4.5, 0), basic(0xffffff, 0.12, { side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })));
     this.star = add(new THREE.Group());
     this.core = new THREE.Mesh(new THREE.OctahedronGeometry(0.62), new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffc95a, emissiveIntensity: 2.2, flatShading: true, fog: false }));
     this.halo = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 10), basic(0xffd88a, 0.28, { blending: THREE.AdditiveBlending, fog: false }));
@@ -63,7 +66,7 @@ export class OctaRuntime {
   }
 
   // ------------------------------------------------------------ match setup
-  start({ power, clash }) {
+  start({ power, clash, control = false }) {
     this.power.reset(power);
     this.starfall.reset(clash ? 18 : STARFALL.first);
     this.revealed.clear();
@@ -71,18 +74,23 @@ export class OctaRuntime {
     this._protect = 0;
     this.game.player.guard = this.power;
     this.clash = null;
-    if (clash) this._startClash();
+    if (clash) this._startClash(control);
   }
 
-  _arena() { return this.game.map.pois.find((p) => p.id === 'town') ?? { x: 0, z: 0, r: 60 }; }
+  _arena() { return this.game.map.pois.find((p) => p.id === this.game.map.arena) ?? { x: 0, z: 0, r: 60 }; }
 
-  _startClash() {
+  /** The arena ring, pulled in where an island is smaller than the old town. */
+  _radius() { return Math.min(CLASH.radius, this.game.map.island ? 56 : CLASH.radius); }
+
+  _startClash(control) {
     const g = this.game, c = this._arena();
-    this.clash = new Clash(g.bots.map((b) => b.id));
-    g.zone = new SafeZone({ x: c.x, z: c.z }, { startRadius: CLASH.radius, phases: [], margin: 0.95 });
+    g.zone = new SafeZone({ x: c.x, z: c.z }, { startRadius: this._radius(c), phases: [], margin: 0.95 });
     g.zone.dps = CLASH.zoneDps;
     this.points = this._spawnPoints(c);
-    this.nav ??= new NavGrid(g.colliders, c, CLASH.radius + 6);
+    const ids = g.bots.map((b) => b.id);
+    const spots = this.points.filter((p) => Math.hypot(p.x - c.x, p.z - c.z) < 44);
+    this.clash = control ? new Control(ids, spots.length ? spots : this.points, g.rng) : new Clash(ids);
+    this.nav ??= new NavGrid(g.colliders, c, this._radius(c) + 6);
     const taken = [];
     const first = pickSpawn(this.points, [], g.rng);
     this._place(g.player, first); taken.push(first);
@@ -111,7 +119,7 @@ export class OctaRuntime {
   }
   isClear(x, z, pad = 1.6) {
     return !this.game.colliders.some((k) => k.tag !== 'ground' && Math.abs(x - k.x) < k.hw + pad && Math.abs(z - k.z) < k.hd + pad)
-      && Math.max(Math.abs(x), Math.abs(z)) < (this.game.map.half ?? 260) - 14 && x < 222;
+      && Math.max(Math.abs(x), Math.abs(z)) < (this.game.map.half ?? 260) - (this.game.map.island ? 20 : 14) && x < 222;
   }
   _place(a, p) { a.pos.x = p.x; a.pos.z = p.z; a.pos.y = 0; a.vel.x = a.vel.y = a.vel.z = 0; }
 
@@ -178,7 +186,11 @@ export class OctaRuntime {
     this._updateStar(dt, !p.inPlane && !p.dropping);
     if (this.clash) {
       this._hunt();
-      for (const id of this.clash.update(dt)) { if (id === PLAYER) this._respawnPlayer(); else this._respawnBot(id); }
+      const K = this.clash;
+      const held = K.control ? [p, ...g.bots].filter((a) => a.alive && K.inside(a.pos)).map((a) => (a === p ? PLAYER : a.id)) : [];
+      const back = K.update(dt, held);
+      if (K.moved) { g.hud.banner(g.i18n.t('hillTitle'), g.i18n.t('hillSub')); g.audio.zoneWarn(); for (const b of g.bots) b.replanAt = 0; }
+      for (const id of back) { if (id === PLAYER) this._respawnPlayer(); else this._respawnBot(id); }
     }
   }
 
@@ -203,6 +215,11 @@ export class OctaRuntime {
           if (d < bd) { bd = d; to = o.pos; }
         }
         if (S.state === 'landed' && Math.hypot(S.pos.x - b.pos.x, S.pos.z - b.pos.z) < Math.min(35, bd)) to = S.pos;
+        if (this.clash.hill) {                  // Control: get in the circle, and stay there once in
+          const h = this.clash.hill;
+          to = this.clash.inside(b.pos) ? null : { x: h.x + (g.rng() - 0.5) * 6, z: h.z + (g.rng() - 0.5) * 6 };
+          if (!to) { b.path = null; b.target = { x: h.x + (g.rng() - 0.5) * 8, z: h.z + (g.rng() - 0.5) * 8 }; b.retargetIn = 2; b.replanAt = g.matchTime + 2; continue; }
+        }
         b.path = to ? this.nav.path(b.pos, to) : null;
         b.replanAt = g.matchTime + 3 + g.rng() * 2;
       }
@@ -371,6 +388,12 @@ export class OctaRuntime {
         this.trail.quaternion.setFromUnitVectors(this._up, this._v);
       }
     }
+    const hill = live && this.clash?.hill;
+    this.hillRing.visible = this.hillWall.visible = !!hill;
+    if (hill) {
+      const K = this.clash, c = K.contested ? 0xffc34d : K.holder === PLAYER ? 0x3ff0dc : K.holder ? 0xff5a6e : 0xe8eeff;
+      for (const m of [this.hillRing, this.hillWall]) { m.position.set(hill.x, m === this.hillRing ? 0.13 : 0, hill.z); m.scale.set(K.cfg.hill, 1, K.cfg.hill); m.material.color.setHex(c); }
+    }
     this.star.scale.setScalar(1);
     if (!live && g.cinematic?.panel === 1) this._storyStar(g.cinematic.elapsed);
   }
@@ -391,7 +414,7 @@ export class OctaRuntime {
   }
 
   dispose() {
-    for (const o of [this.bubble, this.wave, this.marks, this.star, this.warn]) {
+    for (const o of [this.bubble, this.wave, this.marks, this.star, this.warn, this.hillRing, this.hillWall]) {
       o.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); });
       o.removeFromParent();
     }

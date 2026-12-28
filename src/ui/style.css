@@ -1018,10 +1018,10 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 #menu .lobby-pair button{width:auto;min-width:0;font-size:13px;padding:5px 9px;gap:7px;min-height:40px;letter-spacing:0;font-weight:800}
 #btn-rally{background:#22336b;color:#ffe3b8;border:1px solid #ffcf7a73;box-shadow:none}
 #btn-rally i{flex:none;width:20px;height:15px;background:repeating-conic-gradient(#ffcf7a 0 25%,transparent 0 50%) 0 0/10px 10px}
-.mode-pick{display:grid;grid-template-columns:repeat(4,auto);gap:3px;padding:3px;border-radius:11px;background:#0d1431e8;border:1px solid #ffffff2e}
+.mode-pick{display:grid;grid-template-columns:repeat(5,auto);gap:3px;padding:3px;border-radius:11px;background:#0d1431e8;border:1px solid #ffffff2e}
 .mode-pick button{min-height:34px;border:0;border-radius:8px;background:none;color:#c3cdf0;font:800 14px inherit;font-family:inherit;cursor:pointer;line-height:1.4}
 .mode-pick [aria-pressed=true]{background:#3ff0dc26;color:var(--octa);box-shadow:inset 0 0 0 1.5px #3ff0dc99}
-#clash-card p,#duo-card p,#range-card p{margin:0;font-size:13px;line-height:1.65;color:#dbe4ff}
+#clash-card p,#duo-card p,#range-card p,#control-card p{margin:0;font-size:13px;line-height:1.65;color:#dbe4ff}
 .side-card[hidden]{display:none!important}
 .power-pick{position:absolute;left:50%;bottom:max(8px,2.4vh);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;width:min(30vw,300px)}
 .pp-row{display:flex;gap:10px}
@@ -1143,3 +1143,11 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 #wd-note{margin:0;font-size:12px;color:#c9d6f8;min-height:18px}
 .path-row{font-size:12.5px;color:#ffe0a0;font-weight:700}
 @media(max-width:680px) and (orientation:portrait){#wardrobe{align-items:flex-end}.wd-card{width:100%;max-height:56dvh}}
+
+/* ---------- 1.6: five modes, two islands ---------- */
+.mode-pick button{padding-inline:2px;font-size:12px}
+.map-pick{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:11px;background:#0d1431e8;border:1px solid #ffffff2e;flex:none}
+.map-pick[hidden]{display:none}
+.map-pick button{min-height:28px;border:0;border-radius:8px;background:none;color:#c3cdf0;font:800 12px inherit;font-family:inherit;cursor:pointer}
+.map-pick [aria-pressed=true]{background:#ffcf7a26;color:#ffdf9f;box-shadow:inset 0 0 0 1.5px #ffcf7a99}
+@media(max-height:460px){#menu #drop-map{max-width:20vh}}

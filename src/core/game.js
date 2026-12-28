@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { EventBus } from './events.js';
 import { makeRng, damp, clamp } from './mathx.js';
-import { buildMap } from '../world/mapData.js';
+import { makeMap } from '../world/maps.js';
 import { buildWorld, buildZoneVisual } from '../world/worldView.js';
 import { createSky } from '../world/sky.js';
 import { buildScenery } from '../world/scenery.js';
@@ -82,7 +82,7 @@ export class Game {
     this.quality = quality;
 
     setCharacterQuality(quality);
-    this.map = buildMap();
+    this.map = makeMap('desert');
     this.colliders = this.map.colliders;
 
     this._initRenderer();
@@ -90,7 +90,7 @@ export class Game {
 
     this.player = new Player(this.map.spawns.player);
     this.bots = [];
-    this.zone = new SafeZone(this.map.center);
+    this.zone = new SafeZone(this.map.center, this.map.zone);
     this.loot = new LootManager(this.map.lootSpots);
     this.airdrop = new Airdrop();
     this.nearbyLoot = null;
@@ -343,6 +343,32 @@ export class Game {
     this.scene.add(this.arcDots, this.arcRing);
   }
 
+  /**
+   * Move the whole game to another island. Only one is ever in memory: the old
+   * world is freed before the new one is built.
+   */
+  loadMap(id) {
+    if (this.map.id === id) return false;
+    this.scene.remove(this.world.group, this.scenery.group);
+    this.world.dispose(); this.scenery.dispose();
+    for (const v of this.buggyViews) { v.root.removeFromParent(); v.dispose?.(); }
+    this.map = makeMap(id);
+    this.colliders = this.map.colliders;
+    this.world = buildWorld(this.map, { quality: this.quality });
+    this.scenery = buildScenery(this.map, { quality: this.quality, horizon: this.sky.horizonColor() });
+    this.scene.add(this.world.group, this.scenery.group);
+    this.setAtmosphere(this.atmosphere);
+    this.buggies = (this.map.spawns.vehicles ?? []).map((v) => new Buggy(v.x, v.z, v.yaw));
+    this.buggyViews = this.buggies.map(() => { const v = buildBuggy(); this.scene.add(v.root); return v; });
+    const { npcMansour: m, coffeeDallah: d } = this.map.spawns;
+    this.mansour.root.position.set(m.x, 0, m.z);
+    this.storyDallah.position.set(d.x, 0.09, d.z);
+    this.octaRun.nav = null; this.range.spot = null; this.route = null; this.dropTarget = null;
+    this.zone = new SafeZone(this.map.center, this.map.zone);
+    this.player.pos.x = this.map.spawns.showcase.x; this.player.pos.z = this.map.spawns.showcase.z;
+    return true;
+  }
+
   // ---------------------------------------------------------------- match
   /** A fresh flight path for the lobby map to show before the match. */
   planRoute(through = null) {
@@ -358,9 +384,12 @@ export class Game {
   startMatch(opts = {}) {
     this._autoAt = -Infinity;
     this.matchTime = 0;
-    this.setAtmosphere(nextAtmosphere(this.weather, this._lastSky, this.rng));
+    const errand = opts.signal || opts.mode === 'range';
+    this.loadMap(errand ? 'desert' : opts.map ?? this.map.id);
+    // Beacon Isle opens at night, when its light means something
+    this.setAtmosphere(this.map.sky && this.weather === 'auto' && this._lastSky !== this.map.sky ? this.map.sky : nextAtmosphere(this.weather, this._lastSky, this.rng));
     this._lastSky = this.atmosphere;
-    const clash = opts.mode === 'clash';
+    const control = opts.mode === 'control', clash = opts.mode === 'clash' || control;
     const range = opts.mode === 'range';
     if (clash || range) opts = { ...opts, ground: true, drop: null };
     this.cinematic = null;
@@ -399,7 +428,7 @@ export class Game {
     this._lastKillAt = -99;
     this._streak = 0;
     this.playerAnim = new ProceduralAnimator(this.playerView.rig);
-    this.zone = new SafeZone(this.map.center);
+    this.zone = new SafeZone(this.map.center, this.map.zone);
     this.airdrop.reset();
     this.dropView.visible = false;
     this.loot.reset(this.map.lootSpots);
@@ -469,14 +498,14 @@ export class Game {
     this.botViews.forEach(({ view }) => { view.root.visible = true; });
 
     this.bots.forEach((b) => { b.skill = this.level.skill; });
-    this.octaRun.start({ power: opts.power, clash });
+    this.octaRun.start({ power: opts.power, clash, control });
     this.duo.start(opts.mode === 'duo');
     this.range.start(range);
     if (range) this.octaRun.starfall.reset(Infinity);
     this.guardian.reset();
     this._guardAt = clash || range || opts.signal ? Infinity : GUARD.at;
     this.storm.reset(!clash && !range && !opts.signal, this.rng);
-    this.stats.mode = range ? 'range' : clash ? 'clash' : this.duo.active ? 'duo' : 'fall';
+    this.stats.mode = range ? 'range' : control ? 'control' : clash ? 'clash' : this.duo.active ? 'duo' : 'fall';
     if (clash) this.quest = { state: 'done' };        // no errands in the arena
     this.state = MatchState.PLAYING;
     if(opts.signal)this._spreadBotsFrom(this.player.pos,0);
@@ -725,7 +754,7 @@ export class Game {
       if (!b.alive) continue;
       if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) >= 60) continue;
       if (near++ < allowedNearby) continue;                         // one rival nearby is fair game
-      const far = cands.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) > 110
+      const far = cands.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) > Math.min(110, this.map.half * 0.5)
         && !this.bots.some((o) => o !== b && Math.hypot(o.pos.x - c.x, o.pos.z - c.z) < 20));
       const c = far[Math.floor(this.rng() * far.length)];
       if (!c) continue;
@@ -1150,7 +1179,7 @@ export class Game {
       // distance cull: past the fog a character is a few pixels and ~15 draw calls
       const cp = this.cam.camera.position;
       const camDist = Math.hypot(bot.pos.x - cp.x, bot.pos.z - cp.z);
-      bv.view.root.visible = !lobby && camDist < Math.min(120, this.scene.fog.far * 0.75);
+      bv.view.root.visible = !lobby && camDist < Math.min(this.map.island ? 95 : 120, this.scene.fog.far * 0.75);
       // shadows only up close, where they read; each one is another draw call
       const shadow = camDist < 40;
       if (bv.shadow !== shadow) { bv.shadow = shadow; bv.view.root.traverse((o) => { if (o.isMesh) o.castShadow = shadow; }); }
@@ -1202,6 +1231,7 @@ export class Game {
     this.guardianView.update(this.guardian, dt, this.time, !lobby);
     this.duo.draw(dt);
     this.scenery.update(dt, this.cam.camera, this.time);
+    this.world.animate(this.time);
   }
 
   /** Each panel cuts to its own composition, then holds a slow camera move. */

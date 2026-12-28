@@ -31,7 +31,8 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
   // ---------- distant mountains: a jagged ring with aerial haze ----------
   {
     const SEG = 160, RINGS = 7;
-    const r0 = half + 90, r1 = half + 300;
+    const low = map.island ? 0.28 : 1;                    // across the water: a far, low coast
+    const r0 = half + (map.island ? 480 : 90), r1 = half + (map.island ? 700 : 300);
     const pos = [], col = [], idx = [];
     const rock = new THREE.Color(0xb48e66), sand = new THREE.Color(0xe0bb86);
     const hz = horizon.clone();
@@ -39,7 +40,7 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
       const n = Math.sin(a * 5) * 0.5 + Math.sin(a * 11 + 1.3) * 0.3 + Math.sin(a * 23 + 0.7) * 0.15 + Math.sin(a * 47) * 0.06;
       // foothills first, peaks toward the back: no wall right at the map edge
       const peak = Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.85 + 0.05)), 1.6) * (0.35 + 0.65 * t);
-      return Math.max(0, (95 + n * 70) * peak * (0.7 + 0.3 * Math.sin(a * 3 + 2)));
+      return Math.max(0, low * (95 + n * 70) * peak * (0.7 + 0.3 * Math.sin(a * 3 + 2)));
     };
     for (let j = 0; j < RINGS; j++) {
       const t = j / (RINGS - 1);
@@ -75,7 +76,7 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
 
   // ---------- ground cover: shrubs, grass and stones, instanced ----------
   const blocked = (x, z) => {
-    if (x > half - 40) return true;                      // the sea and quay
+    if (map.island ? Math.max(Math.abs(x), Math.abs(z)) > half - 24 : x > half - 40) return true;    // the sea and quay
     for (const c of map.colliders) {
       if (c.tag === 'bounds') continue;
       if (Math.abs(x - c.x) < c.hw + 0.9 && Math.abs(z - c.z) < c.hd + 0.9) return true;
@@ -142,7 +143,7 @@ export function buildScenery(map, { quality = 'med', horizon = new THREE.Color(0
   }
   const shrubGeo = mergeLite(sprigs);
   scatter(Math.round(900 * k), shrubGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), [0.7, 1.6], 0,
-    { cluster: true, tints: [0x6e7f3e, 0x8a8a48, 0xa98f52, 0x5e7036] });
+    { cluster: true, tints: map.island ? [0x5f8f45, 0x7da24e, 0x4c7a3f, 0x9aa858] : [0x6e7f3e, 0x8a8a48, 0xa98f52, 0x5e7036] });
 
   // grass tufts: five thin blades merged into one geometry
   const blades = [];
