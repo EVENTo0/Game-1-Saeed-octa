@@ -602,7 +602,8 @@ async function main() {
   // ---------- v2.1: supply drop ----------
   const drop = await page.evaluate(async () => {
     const g = globalThis.OCTAFALL.game;
-    const before = g.loot.items.length;
+    // count the crate's own loot: a rival beaten meanwhile leaves some too
+    const before = g.loot.items.filter((i) => i.special).length;
     g.airdrop.reset();                    // the long suite may already have seen one
     g.matchTime = Math.max(g.matchTime, g.airdrop.cfg.at);
     const t0 = performance.now();
@@ -610,7 +611,7 @@ async function main() {
     const announced = g.airdrop.state === 'falling';
     g.airdrop.pos.y = Math.min(g.airdrop.pos.y, g.airdrop.ground + 0.5);   // skip most of the fall
     while (performance.now() - t0 < 20000 && g.airdrop.state !== 'landed') await new Promise((r) => setTimeout(r, 100));
-    return { announced, landed: g.airdrop.state === 'landed', added: g.loot.items.length - before,
+    return { announced, landed: g.airdrop.state === 'landed', added: g.loot.items.filter((i) => i.special).length - before,
       special: g.loot.items.filter((i) => i.special).length };
   });
   ok('the supply drop is announced and falls', drop.announced, JSON.stringify(drop));
