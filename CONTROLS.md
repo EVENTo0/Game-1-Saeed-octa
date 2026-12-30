@@ -27,6 +27,7 @@ Every one can be moved, resized and faded in Settings → HUD → Customise layo
 | **Fire** (right, plus an optional one at the left) | Fire. Drag off it to keep aiming. |
 | **Aim** | Toggle aim or scope |
 | **OCTA's power** (teal ring, left of the fire button) | The ring fills with charge. Tap when it glows. Stars above it show its level. |
+| **Pin** (Duo, Squad) | Orders. On a rival: attack him. On a place: hold it. At your feet: come back |
 | **Grenade** | Hold to see the arc, release to throw |
 | **Jump** | Jump. At a wall, crate or ledge up to 2.25 m: climb it |
 | **Crouch** | Crouch. While sprinting: slide |
@@ -61,6 +62,7 @@ Design notes:
 |---|---|
 | `W` `A` `S` `D` | Move |
 | `V` | OCTA's power |
+| `X` | Orders (Duo, Squad) |
 | `G` (hold) | Aim a grenade, release to throw |
 | Mouse | Look (click the canvas once to capture the pointer) |
 | `Shift` | Sprint |

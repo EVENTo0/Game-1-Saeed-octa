@@ -171,6 +171,7 @@ $('btn-season').onclick=showBook;$('home33').onclick=()=>goMenu();
 
 function goSplash() { uiState = 'splash'; screens.show('splash'); hud.show(false); setPlaying(false); }
 function goMenu() {
+  game.tape.reset(); replayTag(false);
   if (game.map.id !== prefs.map) { game.loadMap(prefs.map); dropPoint = null; coffee = false; }
   guard.markClean();
   uiState = 'menu';
@@ -320,8 +321,9 @@ function renderMode() {
   $('map-pick').hidden = prefs.mode === 'range';
   $('control-card').hidden = !control;
   for (const b of $('mode-pick').children) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
-  $('mode-sub').textContent = i18n.t({ clash: 'modeClashSub', duo: 'modeDuoSub', range: 'modeRangeSub', control: 'modeControlSub' }[prefs.mode] ?? (prefs.map === 'isle' ? 'modeSoloIsle' : 'modeSolo'));
+  $('mode-sub').textContent = i18n.t({ clash: 'modeClashSub', duo: 'modeDuoSub', squad: 'modeSquadSub', range: 'modeRangeSub', control: 'modeControlSub' }[prefs.mode] ?? (prefs.map === 'isle' ? 'modeSoloIsle' : 'modeSolo'));
   $('clash-card').hidden = !clash;
+  $('squad-card').hidden = prefs.mode !== 'squad';
   $('duo-card').hidden = prefs.mode !== 'duo';
   $('drop-card').hidden = clash || control || prefs.mode === 'range';
   $('range-card').hidden = prefs.mode !== 'range';
@@ -576,19 +578,28 @@ game.events.on('player:landed', ({ location }) => {
   hud.titleCard(`${i18n.t('roundNo')} ${profile.data.matches + 1}`, name);
 });
 
+let showWin = null, afterReplay = null;
+const replayTag = (on) => { $('replay-tag').classList.toggle('hidden', !on); $('hud').classList.toggle('replaying', on); };
+game.events.on('replay:start', () => replayTag(true));
+game.events.on('replay:end', () => { replayTag(false); if (showWin && afterReplay) { clearTimeout(showWin); showWin = setTimeout(afterReplay, 1500); } });
+$('replay-skip').addEventListener('click', () => game.tape.stop());
 game.events.on('match:win', (sum) => {
   coach.stop();
   celebrate();
   renderResults('win', sum);
   // let the victory animation play for a beat before the screen lands
-  setTimeout(() => {
-    if (game.state !== MatchState.WON) return;
+  const show = () => {
+    clearTimeout(showWin); showWin = null;
+    if (game.state !== MatchState.WON || uiState !== 'playing') return;
     uiState = 'won';
     screens.show('victory');
     guardInput($('victory'), 500);
     setPlaying(false);
     document.exitPointerLock?.();
-  }, 3200);   // the orbit camera and confetti get their moment first
+  };
+  clearTimeout(showWin); afterReplay = show;
+  // the orbit and confetti get their moment first; with a replay, after it. Never longer than ten seconds.
+  showWin = setTimeout(show, game.tape.ready ? 10000 : 3200);
 });
 game.events.on('match:lose', (sum) => {
   coach.stop();
@@ -667,6 +678,7 @@ function applySetting(k, v) {
     case 'volume': audio.setVolume(v); break;
     case 'music': music.setVolume(v); break;
     case 'sky': game.weather = v; break;
+    case 'replays': game.tape.enabled = v; break;
     case 'autoSmooth': game.autoSmooth = v; break;
     case 'level': game.level = LEVELS[v]; break;
     default: break;

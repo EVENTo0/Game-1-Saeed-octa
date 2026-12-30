@@ -48,6 +48,9 @@ export class Bot {
     this.weapon = new WeaponInstance(this.weapon.id);
     this.lastKnown = null;
     this.orders = null;
+    this.prefer = null;
+    this.path = null;
+    this.team = null;          // rivals of one squad leave each other alone
     this.sight = 1;            // a sandstorm shortens it
     this.kits = 1;             // one bandage a match
     this.mending = 0;
@@ -104,7 +107,8 @@ export class Bot {
   _pickRival(rivals, colliders) {
     let best = null, bd = CONFIG.bots.rivalRange;
     for (const r of rivals) {
-      if (r === this || !r.alive) continue;
+      if (r === this || !r.alive || (this.team && r.team === this.team)) continue;
+      if (r === this.prefer && this.canSee(r.chest, colliders)) return r;           // an order beats the nearest
       const d = Math.hypot(r.pos.x - this.pos.x, r.pos.z - this.pos.z);
       if (d < bd && this.canSee(r.chest, colliders)) { bd = d; best = r; }
     }
@@ -158,7 +162,8 @@ export class Bot {
     // ...but only while it is really in danger. A rival with an enemy in sight
     // that merely stands near the edge keeps fighting: it used to stay in
     // "flee" there without ever firing, and the match could not end.
-    const edge = sees ? Math.max(zone?.cfg.margin ?? 0, 0.94) : undefined;
+    // The same goes for one following a path round a wall.
+    const edge = sees || this.path?.length ? Math.max(zone?.cfg.margin ?? 0, 0.94) : undefined;
     const safe = zone && !this.orders?.urgent ? zone.safePoint(this.pos.x, this.pos.z, edge) : null;
     const outside = !!zone && zone.isOutside(this.pos.x, this.pos.z);
     if (safe) {
@@ -257,13 +262,15 @@ export class Bot {
     if (this.moving && moved < wanted * 0.5) {
       // blocked: commit to a side and keep it for a beat so we do not dither
       if (this.slideTimer <= 0) {
-        this.slideDir = this.rng() < 0.5 ? 1 : -1;
+        // keep going the same way along one wall; only a long failure is worth turning back for
+        const fresh = this.age - (this._slidAt ?? -9) > 2.5;
+        this._slides = fresh ? 0 : (this._slides ?? 0) + 1;
+        if (fresh) this.slideDir = this.rng() < 0.5 ? 1 : -1; else if (this._slides % 9 === 8) this.slideDir *= -1;
+        this._slidAt = this.age;
         this.slideTimer = 0.8;
       }
       // still stuck while wandering → just pick somewhere else to go
       if (this.state === BotState.WANDER && moved < wanted * 0.25) this.retargetIn = 0;
-    } else if (moved > wanted * 0.85) {
-      this.slideTimer = 0;                    // moving freely again
     }
     this.vel.y += CONFIG.world.gravity * dt;
     this.pos.y += this.vel.y * dt;

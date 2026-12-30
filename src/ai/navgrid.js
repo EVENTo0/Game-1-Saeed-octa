@@ -1,3 +1,5 @@
+import { segmentBlocked } from '../world/collision.js';
+
 /**
  * A small walkability grid with breadth-first paths, for arenas dense enough
  * that walking straight at someone means walking into a wall. Pure.
@@ -5,6 +7,7 @@
 export class NavGrid {
   constructor(colliders, center, half, cell = 1.4, radius = 0.55) {
     this.cell = cell;
+    this.solid = colliders.filter((c) => c.top > 0.55 && c.bottom < 1.7);
     this.n = Math.ceil((half * 2) / cell);
     this.x0 = center.x - half; this.z0 = center.z - half;
     this.blocked = new Uint8Array(this.n * this.n);
@@ -27,7 +30,10 @@ export class NavGrid {
     const [i, j] = this._at(x, z);
     for (let r = 0; r < 5; r++) {
       for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
-        if (Math.max(Math.abs(di), Math.abs(dj)) === r && this._free(i + di, j + dj)) return (j + dj) * this.n + i + di;
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !this._free(i + di, j + dj)) continue;
+        // on this side of the wall: the nearest free cell may be through it
+        const k = (j + dj) * this.n + i + di, q = this._pos(k);
+        if (!segmentBlocked(x, z, 1, q.x, q.z, 1, this.solid)) return k;
       }
     }
     return -1;

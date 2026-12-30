@@ -74,6 +74,7 @@ export class OctaRuntime {
     this._protect = 0;
     this.game.player.guard = this.power;
     this.clash = null;
+    this.endNav = null;
     if (clash) this._startClash(control);
   }
 
@@ -184,8 +185,13 @@ export class OctaRuntime {
     if (input.power && grounded) this.use();
     for (const [id, t] of this.revealed) { if (t - dt <= 0) this.revealed.delete(id); else this.revealed.set(id, t - dt); }
     this._updateStar(dt, !p.inPlane && !p.dropping);
+    // Last circle: nobody waits behind a wall for the other to blink.
+    if (!this.clash && !g.range.active && g.zone.radius < 30) {
+      if (!this.endNav) this.endNav = new NavGrid(g.colliders, g.zone.targetCenter ?? g.zone.center, 44);
+      this._hunt(this.endNav);
+    }
     if (this.clash) {
-      this._hunt();
+      this._hunt(this.nav);
       const K = this.clash;
       const held = K.control ? [p, ...g.bots].filter((a) => a.alive && K.inside(a.pos)).map((a) => (a === p ? PLAYER : a.id)) : [];
       const back = K.update(dt, held);
@@ -198,7 +204,7 @@ export class OctaRuntime {
    * Clash has nothing to loot and no storm pushing people together, so rivals
    * with nobody in sight path round the buildings toward the nearest enemy.
    */
-  _hunt() {
+  _hunt(nav) {
     const g = this.game, S = this.starfall;
     let planned = false;                       // at most one path a frame
     for (const b of g.bots) {
@@ -210,17 +216,17 @@ export class OctaRuntime {
         planned = true;
         let to = null, bd = Infinity;
         for (const o of [g.player, ...g.bots]) {
-          if (o === b || !o.alive) continue;
+          if (o === b || !o.alive || (o.team && o.team === b.team) || o.downed) continue;
           const d = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z);
           if (d < bd) { bd = d; to = o.pos; }
         }
         if (S.state === 'landed' && Math.hypot(S.pos.x - b.pos.x, S.pos.z - b.pos.z) < Math.min(35, bd)) to = S.pos;
-        if (this.clash.hill) {                  // Control: get in the circle, and stay there once in
+        if (this.clash?.hill) {                  // Control: get in the circle, and stay there once in
           const h = this.clash.hill;
           to = this.clash.inside(b.pos) ? null : { x: h.x + (g.rng() - 0.5) * 6, z: h.z + (g.rng() - 0.5) * 6 };
           if (!to) { b.path = null; b.target = { x: h.x + (g.rng() - 0.5) * 8, z: h.z + (g.rng() - 0.5) * 8 }; b.retargetIn = 2; b.replanAt = g.matchTime + 2; continue; }
         }
-        b.path = to ? this.nav.path(b.pos, to) : null;
+        b.path = to ? nav.path(b.pos, to) : null;
         b.replanAt = g.matchTime + 3 + g.rng() * 2;
       }
       if (b.path?.length) { b.target = b.path[0]; b.retargetIn = 1; }

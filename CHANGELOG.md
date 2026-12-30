@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.0 · Four Against Nine
+
+- **Squad.** A sixth mode. Meera, Hamad and Shamma drop with Saeed, each with
+  their own gun, colours and place. The nearest one revives whoever is down,
+  and the match is lost only when all four are. The nine rivals land, move and
+  fight as three squads of three.
+- **One-button orders,** in Duo too. The pin reads where Saeed is looking: a
+  rival is everyone's target, a place is somewhere to go and hold, and his own
+  feet call them back. X on a keyboard.
+- **The winning shot, again.** When Saeed's own shot ends the match it plays
+  once more, slowed and from the rival's side, before the results. One tap
+  skips it, and Settings turns it off. It keeps a couple of seconds of
+  positions, not pictures.
+- **The last circle always ends.** With somebody behind a wall and nobody
+  moving, a match could wait for ever. Once the zone is small, rivals now find
+  a way round to the nearest enemy, in every mode. They also follow a wall
+  steadily instead of dithering in front of it.
+- **Tests.** 9 new unit tests (301 in all) and a 12-check browser suite
+  (`npm run smoke:squad`).
+
 ## 1.6.0 · Beacon Isle
 
 - **A second island.** Beacon Isle: 320 m across with the sea on every side.

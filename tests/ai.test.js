@@ -1,3 +1,4 @@
+import { NavGrid } from '../src/ai/navgrid.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Bot, BotState } from '../src/ai/bot.js';
 import { Player } from '../src/player/player.js';
@@ -110,6 +111,30 @@ describe('Bot', () => {
   });
 });
 
+describe('paths', () => {
+  it('start and end on the right side of a thin wall', () => {
+    // someone just outside a house, someone just inside, a door round the back
+    const w = [box(0, 0, 10, 0.35, 4, 'wall'), box(-5, -4, 0.35, 8, 4, 'wall'), box(5, -4, 0.35, 8, 4, 'wall'), box(-3, -8, 4, 0.35, 4, 'wall'), box(3, -8, 4, 0.35, 4, 'wall')];
+    const nav = new NavGrid(w, { x: 0, z: 0 }, 20), way = nav.path({ x: 0, z: 0.6 }, { x: 0, z: -0.65 });
+    expect(way.length).toBeGreaterThan(2);
+    expect(Math.min(...way.map((p) => p.z))).toBeLessThan(-7);
+  });
+});
+describe('the last circle', () => {
+  it('a rival near its edge follows the way round a wall instead of pressing against it', () => {
+    const z = new SafeZone({ x: 0, z: 0 }); z.radius = 9;
+    const wall = [box(0, -4, 7, 0.35, 4, 'wall')];
+    const b = new Bot({ x: 0, z: -6.6, name: 'Huda' }); b.hunting = true;
+    const way = [{ x: 5, z: -6 }, { x: 5, z: -2 }, { x: 0, z: 0 }];
+    b.path = way;
+    for (let t = 0; t < 8 && way.length; t += 1 / 30) {
+      while (way.length && Math.hypot(way[0].x - b.pos.x, way[0].z - b.pos.z) < 1.5) way.shift();
+      if (way.length) { b.target = way[0]; b.retargetIn = 1; }
+      b.update(1 / 30, ctx({ colliders: wall, zone: z }));
+    }
+    expect(b.pos.z).toBeGreaterThan(-3);
+  });
+});
 describe('Bot navigation around geometry', () => {
   // Driven through the real state machine: a bot outside the ring runs for the
   // safe point every frame, which gives a stable target to steer at.

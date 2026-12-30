@@ -1018,10 +1018,10 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 #menu .lobby-pair button{width:auto;min-width:0;font-size:13px;padding:5px 9px;gap:7px;min-height:40px;letter-spacing:0;font-weight:800}
 #btn-rally{background:#22336b;color:#ffe3b8;border:1px solid #ffcf7a73;box-shadow:none}
 #btn-rally i{flex:none;width:20px;height:15px;background:repeating-conic-gradient(#ffcf7a 0 25%,transparent 0 50%) 0 0/10px 10px}
-.mode-pick{display:grid;grid-template-columns:repeat(5,auto);gap:3px;padding:3px;border-radius:11px;background:#0d1431e8;border:1px solid #ffffff2e}
+.mode-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:11px;background:#0d1431e8;border:1px solid #ffffff2e}
 .mode-pick button{min-height:34px;border:0;border-radius:8px;background:none;color:#c3cdf0;font:800 14px inherit;font-family:inherit;cursor:pointer;line-height:1.4}
 .mode-pick [aria-pressed=true]{background:#3ff0dc26;color:var(--octa);box-shadow:inset 0 0 0 1.5px #3ff0dc99}
-#clash-card p,#duo-card p,#range-card p,#control-card p{margin:0;font-size:13px;line-height:1.65;color:#dbe4ff}
+#clash-card p,#duo-card p,#range-card p,#control-card p,#squad-card p{margin:0;font-size:13px;line-height:1.65;color:#dbe4ff}
 .side-card[hidden]{display:none!important}
 .power-pick{position:absolute;left:50%;bottom:max(8px,2.4vh);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;width:min(30vw,300px)}
 .pp-row{display:flex;gap:10px}
@@ -1151,3 +1151,19 @@ html[dir=ltr] #splash{background:linear-gradient(270deg,transparent 32%,#0a10302
 .map-pick button{min-height:28px;border:0;border-radius:8px;background:none;color:#c3cdf0;font:800 12px inherit;font-family:inherit;cursor:pointer}
 .map-pick [aria-pressed=true]{background:#ffcf7a26;color:#ffdf9f;box-shadow:inset 0 0 0 1.5px #ffcf7a99}
 @media(max-height:460px){#menu #drop-map{max-width:20vh}}
+
+/* ---------- 1.7: squad, orders, replay ---------- */
+.mode-pick button{min-height:29px !important;font-size:12.5px}
+.b-ping{--s:.86;right:calc(var(--side-pad) + 262px);bottom:calc(var(--hud-pad) + 150px);color:#9ff7ea}
+.b-ping.live{color:#08162c;background:#4dffe3;opacity:1}
+#crew{position:absolute;left:var(--side-pad);top:calc(var(--hud-pad) + 162px);width:112px;display:grid;gap:3px;pointer-events:none}
+#crew div{position:relative;padding:1px 8px 4px;border-radius:7px;background:rgba(8,12,30,.46);color:#eaf2ff;font-size:11px;line-height:1.45;overflow:hidden}
+#crew i{position:absolute;left:0;bottom:0;height:3px;width:calc(100% * var(--hp,1));background:var(--c)}
+#crew .down{color:#ffc9c9}#crew .down i{background:#ff6a6a}
+#replay-tag{position:fixed;inset-inline:0;top:0;z-index:42;display:flex;align-items:center;justify-content:center;gap:16px;padding:max(10px,env(safe-area-inset-top)) 16px 14px;background:linear-gradient(#000a,#0000);color:#fff}
+#replay-tag.hidden{display:none}
+#replay-tag b{font-size:17px;color:#ffe0a0}#replay-tag b::before{content:'● ';color:#ff5a6e}
+#replay-tag button{min-height:36px;padding:4px 18px;border-radius:18px;border:1px solid #ffffff66;background:#0d1431cc;color:#fff;font:700 13px inherit;font-family:inherit;cursor:pointer}
+#hud.replaying>*:not(#confetti){visibility:hidden}
+@media(max-height:460px){#crew{top:calc(var(--hud-pad) + 140px);width:96px}.b-ping{bottom:calc(var(--hud-pad) + 138px);right:calc(var(--side-pad) + 236px)}}
+@media(max-height:460px){#menu #squad-card p,#menu #duo-card p,#menu #control-card p{font-size:12px;line-height:1.5}#menu #drop-map{max-width:17vh}}

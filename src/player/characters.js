@@ -158,6 +158,13 @@ export function buildSaeed(skin = null) {
 }
 
 /** Meera, the Duo teammate: teal scarf and visor, so she never reads as a rival. */
+export function buildWingman(id) {
+  const look = id === 'hamad'
+    ? { primary: 0x34506e, accent: 0x4f8fd6, gold: 0xcfe2ff, cloth: 0x27364a, visor: 0x9fd0ff, head: 'cap', pack: 0 }
+    : { primary: 0x6a5632, accent: 0xe0b050, gold: 0xfff0c8, cloth: 0x4a3d28, visor: 0xffe08a, head: 'shemagh', pack: 2, scale: 0.96 };
+  return buildHumanoid({ ...look, textures: getSharedTextures(CHAR_QUALITY).maps });
+}
+/** Meera leads the crew: teal scarf and visor. */
 export function buildMeera() {
   return buildHumanoid({
     primary: 0x3d5a66, accent: 0x1fae9f, gold: 0xf1d79a, cloth: 0x2c3f4d, visor: 0x7dffe9,

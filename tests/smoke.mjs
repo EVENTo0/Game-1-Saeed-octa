@@ -644,7 +644,7 @@ async function main() {
   const feedRows = await page.evaluate(() => document.querySelectorAll('#kill-feed .kf-row').length);
   ok('victory throws confetti over the orbit shot', confetti > 20, String(confetti));
   ok('eliminations appear in the kill feed', feedRows > 0, String(feedRows));
-  await page.waitForSelector('#victory:not(.hidden)', { timeout: 8000 }).catch(() => {});
+  await page.waitForSelector('#victory:not(.hidden)', { timeout: 25000 }).catch(() => {});
   ok('victory screen appears when every opponent is down', await page.isVisible('#victory'));
   const winText = await page.textContent('#victory .win');
   ok('victory headline reads مبروك يا سعيد!', winText.trim() === 'مبروك يا سعيد!', winText);

@@ -11,6 +11,7 @@ export const SCHEMA = {
   brightness: { def: 1, min: 0.7, max: 1.4, step: 0.05 },
   showFps: { def: false },
   autoSmooth: { def: true },
+  replays: { def: true },
   camera: { def: 'tpp', options: ['tpp', 'fpp'] },    // third / first person
   sky: { def: 'auto', options: ['auto', 'dusk', 'night', 'day'] },
   // controls
@@ -31,7 +32,7 @@ export const SCHEMA = {
   volume: { def: 0.5, min: 0, max: 1, step: 0.05 },
   music: { def: 0.5, min: 0, max: 1, step: 0.05 },
   // match
-  mode: { def: 'fall', options: ['fall', 'duo', 'clash', 'control', 'range'] },
+  mode: { def: 'fall', options: ['fall', 'duo', 'squad', 'clash', 'control', 'range'] },
   map: { def: 'desert', options: ['desert', 'isle'] },
   level: { def: 'normal', options: ['easy', 'normal', 'hard'] },
   power: { def: 'pulse', options: ['pulse', 'shield', 'leap'] },

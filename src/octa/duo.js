@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../core/config.js';
 import { Bot } from '../ai/bot.js';
 import { segmentBlocked } from '../world/collision.js';
-import { buildMeera, buildParachute } from '../player/characters.js';
+import { buildMeera, buildWingman, buildParachute } from '../player/characters.js';
 import { ProceduralAnimator, AnimState, resolveState } from '../player/animator.js';
 import { buildWeaponModel } from '../weapons/weaponModels.js';
 
@@ -57,10 +57,21 @@ export class Trail {
   }
 }
 
+/** Who can come along. `side`/`fwd` is each one's place around Saeed. */
+export const CREW = {
+  meera: { id: 'mate', name: 'Meera', gun: 'OCTA_AR', side: 3.2, fwd: 1.4, color: 0x4dffe3, build: buildMeera },
+  hamad: { id: 'hamad', name: 'Hamad', gun: 'SARB_9', side: -3.6, fwd: 2.2, color: 0x8fc4ff, build: () => buildWingman('hamad') },
+  shamma: { id: 'shamma', name: 'Shamma', gun: 'SAQR_DMR', side: 6.2, fwd: -0.6, color: 0xffd27a, build: () => buildWingman('shamma') },
+};
+export const ORDER = { hold: 22, reach: 75, recall: 5, focus: 14 };
+
 /** Duo mode: Meera drops with Saeed, fights beside him, and each can pick the other up. */
 export class Duo {
-  constructor(game) {
+  /** @param {object} [who] a CREW entry @param {Duo} [lead] the one who also looks after Saeed's own knock-down */
+  constructor(game, who = CREW.meera, lead = null) {
     this.game = game;
+    this.who = who; this.lead = lead;
+    this.command = null;                     // lead only: the order everyone follows
     this.active = false;
     this.mate = null;
     this.trail = new Trail();
@@ -70,22 +81,23 @@ export class Duo {
 
   _build() {
     const g = this.game;
-    this.mate = new Bot({ x: 0, z: 0, name: 'Meera', weaponId: 'OCTA_AR', id: 'mate' });
+    this.mate = new Bot({ x: 0, z: 0, name: this.who.name, weaponId: this.who.gun, id: this.who.id });
     this.mate.skill = DUO.skill;
-    this.view = buildMeera();
+    this.view = this.who.build();
     this.anim = new ProceduralAnimator(this.view.rig);
-    this.weapon = buildWeaponModel('OCTA_AR');
+    this.weapon = buildWeaponModel(this.who.gun);
     this.view.rig.weaponSocket.add(this.weapon.root);
     this.chute = buildParachute();
     // a small marker over her head, seen through walls, so she is never lost
     this.tag = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.2, 4).rotateX(Math.PI),
-      new THREE.MeshBasicMaterial({ color: 0x4dffe3, depthTest: false, transparent: true, opacity: 0.9, fog: false }));
+      new THREE.MeshBasicMaterial({ color: this.who.color, depthTest: false, transparent: true, opacity: 0.9, fog: false }));
     this.tag.renderOrder = 11;
     g.scene.add(this.view.root, this.chute.root, this.tag);
   }
 
   start(on) {
     this.active = on;
+    this.command = null;
     if (on && !this.mate) this._build();
     if (!this.mate) return;
     this.view.root.visible = this.tag.visible = this.chute.root.visible = false;
@@ -103,14 +115,44 @@ export class Duo {
 
   /** On her feet and able to help? */
   get up() { return this.active && !!this.mate && this.mate.alive && !this.friend.active && !this.out; }
+  /** The whole crew in this match, Meera first. */
+  get crew() { return this.lead ? this.lead.crew : [this, ...(this.game.wing ?? [])].filter((u) => u.active); }
+  /** Those on their feet and on the ground. */
+  get ready() { return this.crew.filter((u) => u.up && u.landed); }
+  get fighters() { return this.ready.map((u) => u.mate); }
+  unitOf(bot) { return this.crew.find((u) => u.mate === bot) ?? null; }
   /** Everyone rivals may shoot at besides Saeed and each other. */
-  rivals(bots) { return this.up && this.landed ? [...bots, this.mate] : bots; }
+  rivals(bots) { const f = this.active ? this.fighters : []; return f.length ? [...bots, ...f] : bots; }
+
+  // ------------------------------------------------------------ orders
+  /**
+   * One button, read from where Saeed is looking: a rival under the crosshair
+   * is everyone's target, a place is where to go and hold, and his own feet (or
+   * the same place again) means come back.
+   */
+  order() {
+    const g = this.game, p = g.player;
+    if (this.lead || !this.active || !p.canAct || !this.ready.length) return null;
+    const hit = g.lookingAt(ORDER.reach), was = this.command;
+    const say = (k) => { g.hud.toast(`${g.i18n.t(`bot_${this.ready[0].who.name}`)}: ${g.i18n.t(k)}`, ''); g.audio.pickup(); g.events.emit('squad:order', this.command); };
+    if (hit.bot) { this.command = { kind: 'focus', bot: hit.bot, left: ORDER.focus }; g.octaRun.revealed.set(hit.bot.id, 5); say('ordFocus'); return this.command; }
+    const near = Math.hypot(hit.x - p.pos.x, hit.z - p.pos.z) < ORDER.recall, again = was?.kind === 'go' && Math.hypot(hit.x - was.x, hit.z - was.z) < ORDER.recall;
+    if (near || again) { this.command = null; say('ordBack'); return null; }
+    this.command = { kind: 'go', x: hit.x, z: hit.z, left: ORDER.hold }; say('ordGo');
+    return this.command;
+  }
+  _tickOrder(dt) {
+    const c = this.command;
+    if (!c) return;
+    c.left -= dt;
+    if (c.left <= 0 || this.game.player.downed || (c.kind === 'focus' && !c.bot.alive)) this.command = null;
+  }
 
   // ------------------------------------------------------------ knock-downs
   /** Saeed's health ran out. True when Meera can still save him. */
   playerDown() {
     const g = this.game, p = g.player;
-    if (!this.up || !this.landed || p.downed || this.spent) return false;
+    if (!this.active || !this.ready.length || p.downed || this.spent) return false;
     if (p.vehicle) g._exitBuggy();
     this.player.max = CONFIG.downed.bleed * 0.75 ** this.falls++;      // each fall leaves less time
     this.player.begin();
@@ -126,8 +168,8 @@ export class Duo {
     this.friend.begin();
     this.hop = null;
     this.mate.orders = null;
-    g.hud.killFeed(killer ? g.botName(killer) : g.i18n.t('zoneKiller'), g.i18n.t('bot_Meera'), '', false);
-    g.hud.toast(g.i18n.t('mateDown'), 'bad');
+    g.hud.killFeed(killer ? g.botName(killer) : g.i18n.t('zoneKiller'), g.i18n.t(`bot_${this.who.name}`), '', false);
+    g.hud.toast(`${g.i18n.t(`bot_${this.who.name}`)}: ${g.i18n.t('mateDown')}`, 'bad');
     g.audio.hurt();
     g.events.emit('duo:mate-down');
   }
@@ -135,8 +177,9 @@ export class Duo {
   _tickKnocks(dt) {
     const g = this.game, p = g.player, m = this.mate;
     const near = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) < DUO.reviveRange && Math.abs(p.pos.y - m.pos.y) < 1.6;
-    if (p.downed) {
-      const ev = this.player.update(dt, near && this.up);
+    if (p.downed && !this.lead) {
+      const close = (u) => Math.hypot(p.pos.x - u.mate.pos.x, p.pos.z - u.mate.pos.z) < DUO.reviveRange && Math.abs(p.pos.y - u.mate.pos.y) < 1.6;
+      const ev = this.player.update(dt, this.ready.some(close));
       if (this.player.active) p.health.value = Math.min(p.health.value, Math.max(1, p.health.max * this.player.left / this.player.max));
       if (ev === 'revived') {
         p.downed = false;
@@ -146,7 +189,7 @@ export class Duo {
         g.audio.heal();
         g.stats.revives += 1;
         g.events.emit('duo:revived', { who: 'player' });
-      } else if (ev === 'out' || !this.up) {
+      } else if (ev === 'out' || !this.ready.length) {
         p.downed = false; p.health.value = 0; p.health.alive = false;
         this.player.reset();
         this.spent = true;                 // no second chance from this one
@@ -154,26 +197,28 @@ export class Duo {
       }
     }
     if (this.friend.active) {
-      const helping = near && p.canAct && !p.vehicle && g.state === 'playing';
+      const pal = this.ready.some((u) => u !== this && !u.mate.foe && Math.hypot(u.mate.pos.x - m.pos.x, u.mate.pos.z - m.pos.z) < DUO.reviveRange);
+      const helping = ((near && p.canAct && !p.vehicle) || pal) && g.state === 'playing';
       const ev = this.friend.update(dt, helping);
       if (ev === 'revived') {
         m.health.revive(DUO.mateHealth);
         this.anim = new ProceduralAnimator(this.view.rig);
         this.trail.reset(p.pos);
-        g.hud.toast(g.i18n.t('mateBack'), 'kill');
+        g.hud.toast(`${g.i18n.t(`bot_${this.who.name}`)}: ${g.i18n.t('mateBack')}`, 'kill');
         g.audio.heal();
         g.stats.revives += 1;
         g.events.emit('duo:revived', { who: 'mate' });
       } else if (ev === 'out') {
         this.out = true;
-        g.hud.toast(g.i18n.t('mateLost'), 'bad');
+        g.hud.toast(`${g.i18n.t(`bot_${this.who.name}`)}: ${g.i18n.t('mateLost')}`, 'bad');
       }
     }
   }
   /** What the HUD shows: who is being picked up and how far along it is. */
   get revive() {
     if (this.active && this.player.active) return { who: 'player', k: this.player.progress, left: this.player.left };
-    if (this.active && this.friend.active && this.friend.progress > 0) return { who: 'mate', k: this.friend.progress, left: this.friend.left };
+    const u = this.active && this.crew.find((x) => x.friend.active && x.friend.progress > 0);
+    if (u) return { who: 'mate', name: u.who.name, k: u.friend.progress, left: u.friend.left };
     return null;
   }
 
@@ -182,12 +227,14 @@ export class Duo {
     if (!this.active) return;
     const g = this.game, p = g.player, m = this.mate;
     m.sight = g.storm.sight;
+    if (!this.lead) this._tickOrder(dt);
     if (p.inPlane) return;
     if (!this.landed) {
       if (p.dropping) {
         // she falls just off his shoulder
         const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
-        m.pos.x = p.pos.x - c * 5 - s * 3; m.pos.z = p.pos.z + s * 5 - c * 3; m.pos.y = p.pos.y + 1.2;
+        const o = Math.sign(this.who.side) * 5, q = this.who.fwd < 0 ? -4 : 3;
+        m.pos.x = p.pos.x - c * o - s * q; m.pos.z = p.pos.z + s * o - c * q; m.pos.y = p.pos.y + 1.2;
         m.yaw = p.yaw;
         return;
       }
@@ -222,28 +269,38 @@ export class Duo {
   _lead(dt) {
     const g = this.game, p = g.player, m = this.mate;
     m.target ??= { ...p.pos };
-    const rescue = p.downed;
+    const cmd = (this.lead ?? this).command, team = this.ready;
+    const nearest = (q) => team.reduce((a, u) => { const n = Math.hypot(u.mate.pos.x - q.x, u.mate.pos.z - q.z); return n < a[1] ? [u, n] : a; }, [null, Infinity])[0] === this;
+    // the closest one goes to whoever is down; the others keep fighting
+    const fallen = p.downed ? null : this.crew.find((u) => u !== this && u.friend.active && nearest(u.mate.pos));
+    const rescue = (p.downed && nearest(p.pos)) || (!!fallen && !m.foe);
+    m.prefer = cmd?.kind === 'focus' ? cmd.bot : null;
     // Her place is off his left shoulder and a little ahead: in view, never in
     // the way of the camera or the crosshair.
-    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), side = rescue ? 0 : DUO.follow, fwd = rescue ? 0 : 1.4;
-    const goal = { x: p.pos.x - c * side - s * fwd, y: p.pos.y, z: p.pos.z + s * side - c * fwd };
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), side = rescue ? 0 : this.who.side, fwd = rescue ? 0 : this.who.fwd;
+    let goal = { x: p.pos.x - c * side - s * fwd, y: p.pos.y, z: p.pos.z + s * side - c * fwd };
+    if (fallen && rescue) goal = { ...fallen.mate.pos };
+    else if (!rescue && cmd?.kind === 'go') goal = { x: cmd.x + side * 0.7, y: 0, z: cmd.z + fwd };
+    else if (!rescue && cmd?.kind === 'focus') { const b = cmd.bot.pos, k = Math.hypot(b.x - m.pos.x, b.z - m.pos.z); goal = k > 20 ? { x: b.x + side, y: b.y, z: b.z + fwd } : { ...m.pos }; }
+    const away = goal.x !== p.pos.x && !!cmd && !rescue || !!fallen;       // working apart from Saeed
     const keep = rescue ? 1.3 : 1.5;
     const d = Math.hypot(goal.x - m.pos.x, goal.z - m.pos.z);
-    if (d > DUO.lost && !this._onScreen(m.pos)) { this._landBeside(true); return; }
+    if (!away && d > DUO.lost && !this._onScreen(m.pos)) { this._landBeside(true); return; }
     if (!rescue && (d < keep || (m.foe && d < DUO.leash))) { m.orders = null; m.retargetIn = 1; m.target = { x: m.pos.x, z: m.pos.z }; this.stuck = 0; return; }
     const y = m.pos.y + 0.9;
-    const clear = Math.abs(p.pos.y - m.pos.y) < 0.6 && !segmentBlocked(m.pos.x, m.pos.z, y, goal.x, goal.z, y, g.colliders);
-    if (clear) this.trail.reset(p.pos);
+    const clear = Math.abs(goal.y - m.pos.y) < 0.6 && !segmentBlocked(m.pos.x, m.pos.z, y, goal.x, goal.z, y, g.colliders);
+    if (clear && !away) this.trail.reset(p.pos);
     const open = (q) => Math.abs(q.y - m.pos.y) < 0.6 && !segmentBlocked(m.pos.x, m.pos.z, y, q.x, q.z, y, g.colliders);
-    const to = clear ? goal : this.trail.next(m.pos, open) ?? p.pos;
+    const to = clear || away ? goal : this.trail.next(m.pos, open) ?? p.pos;
     // a ledge he climbed: she climbs it too
-    if (!clear && to.y - m.pos.y > CONFIG.player.stepHeight && Math.hypot(to.x - m.pos.x, to.z - m.pos.z) < 2.2) {
+    if (!clear && !away && to.y - m.pos.y > CONFIG.player.stepHeight && Math.hypot(to.x - m.pos.x, to.z - m.pos.z) < 2.2) {
       this.hop = { from: { ...m.pos }, to: { ...to }, t: 0 };
       return;
     }
-    m.orders = { x: to.x, z: to.z, stop: clear ? keep : 0.5, urgent: rescue, speed: d > 14 ? 10 : rescue ? 8 : d > 2.5 ? Math.max(p.speed * 1.15, 4.2) : 3 };
+    m.orders = { x: to.x, z: to.z, stop: clear ? keep : 0.5, urgent: rescue, speed: rescue ? 8 : away ? 6.4 : d > 14 ? 10 : d > 2.5 ? Math.max(p.speed * 1.15, 4.2) : 3 };
     // Falling behind: skip ahead once nobody can see it. A rescue cannot wait.
-    this.stuck = rescue || d > 13 ? this.stuck + dt : 0;
+    this.stuck = rescue || (!away && d > 13) ? this.stuck + dt : 0;
+    if (fallen && rescue) { if (this.stuck > 9) { m.pos.x = fallen.mate.pos.x + 0.8; m.pos.z = fallen.mate.pos.z; m.pos.y = fallen.mate.pos.y; this.stuck = 0; } return; }
     if (rescue ? this.stuck > 4 : this.stuck > 2 && !this._onScreen(m.pos)) { this._landBeside(true); this.stuck = 0; }
   }
   _hop(dt) {
@@ -262,7 +319,7 @@ export class Duo {
     if (!foe || foe.visibleToPlayer || g.matchTime - this._spotAt < 14) return;
     this._spotAt = g.matchTime;
     g.octaRun.revealed.set(foe.id, 3.5);
-    g.hud.toast(g.i18n.t('mateSpots'), '');
+    g.hud.toast(`${g.i18n.t(`bot_${this.who.name}`)}: ${g.i18n.t('mateSpots')}`, '');
     g.audio.pickup();
   }
 
@@ -282,7 +339,7 @@ export class Duo {
     const g = this.game, p = g.player, m = this.mate;
     let spot = null, second = null;
     for (let i = 0; i < 60 && !spot; i++) {
-      const r = (p.downed ? 1.5 : 2.4) + (i / 60) * 9, a = p.yaw + (behind ? 0 : Math.PI / 2) + (i % 2 ? 1 : -1) * i * 0.35;
+      const r = (p.downed ? 1.5 : 2.4 + (this.lead ? 1.6 : 0)) + (i / 60) * 9, a = p.yaw + (behind ? 0 : Math.PI / 2 * -Math.sign(this.who.side) * -1) + (i % 2 ? 1 : -1) * i * 0.35;
       const x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
       if (!this._canStand(x, z)) continue;
       // on his side of any wall, or she could never reach him
@@ -316,12 +373,12 @@ export class Duo {
       this.tag.position.set(m.pos.x, m.pos.y + (this.friend.active ? 1.1 : 2.15) + far * 0.1, m.pos.z);
       this.tag.scale.setScalar(far);
       this.tag.rotation.y = g.time * 2;
-      this.tag.material.color.setHex(this.friend.active ? 0xff6a6a : 0x4dffe3);
+      this.tag.material.color.setHex(this.friend.active ? 0xff6a6a : this.who.color);
     }
     const speed = this.hop || falling ? 0 : Math.hypot(m.vel.x, m.vel.z);
-    const st = g.state === 'won' && this.up ? AnimState.VICTORY : resolveState({
+    const st = g.state === 'won' && !g.replay && this.up ? AnimState.VICTORY : resolveState({
       alive: !this.out, downed: this.friend.active, falling, chute: p.chute, climbing: !!this.hop, grounded: true,
-      reloading: m.weapon.reloading, crouching: p.downed && this.player.progress > 0, aiming: !!m.foe, speed,
+      reloading: m.weapon.reloading, crouching: p.downed && (this.lead ?? this).player.progress > 0, aiming: !!m.foe, speed,
     });
     this.anim.play(st);
     this.anim.update(dt, { speed: this.friend.active ? 0 : speed, aiming: !!m.foe && !this.friend.active, armed: true, moveAngle: bodyAngle(m) });

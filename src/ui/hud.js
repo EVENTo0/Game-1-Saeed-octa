@@ -201,6 +201,10 @@ export class HUD {
     const d = game.duo, card = document.getElementById('mate-card'), bar = document.getElementById('revive');
     const on = !!d?.active && !game.player.inPlane;
     card.classList.toggle('hidden', !on);
+    this._crew(game, on ? d.crew.slice(1) : []);
+    const ping = document.getElementById('btn-ping');
+    ping.classList.toggle('ctx-off', !on || !d.ready.length || !game.player.canAct || !!game.player.vehicle);
+    ping.classList.toggle('live', !!d.command);
     const r = on && game.state === 'playing' ? d.revive : null;
     bar.classList.toggle('hidden', !r);
     this.el.hud.classList.toggle('downed', !!game.player.downed);
@@ -213,11 +217,26 @@ export class HUD {
     const el = document.getElementById('mate-state');
     if (el.textContent !== st) el.textContent = st;
     if (r) {
-      const text = r.who === 'mate' ? this.i18n.t('reviveMate') : r.k > 0 ? this.i18n.t('reviveYou') : `${this.i18n.t('reviveWait')} · ${Math.ceil(r.left)}`;
+      const text = r.who === 'mate' ? `${this.i18n.t('reviveOne')} ${this.i18n.t(`bot_${r.name}`)}` : r.k > 0 ? this.i18n.t('reviveYou') : `${this.i18n.t('reviveWait')} · ${Math.ceil(r.left)}`;
       const t = document.getElementById('revive-text');
       if (t.textContent !== text) t.textContent = text;
       document.getElementById('revive-fill').style.width = `${Math.round(r.k * 100)}%`;
     }
+  }
+
+  /** Squad: a slim row for everyone after Meera. */
+  _crew(game, units) {
+    const box = document.getElementById('crew');
+    box.classList.toggle('hidden', !units.length);
+    if (box.children.length !== units.length || box.dataset.lang !== this.i18n.lang) {
+      box.dataset.lang = this.i18n.lang;
+      box.replaceChildren(...units.map((u) => { const r = document.createElement('div'); r.append(Object.assign(document.createElement('span'), { textContent: this.i18n.t(`bot_${u.who.name}`) }), document.createElement('i')); r.style.setProperty('--c', `#${u.who.color.toString(16).padStart(6, '0')}`); return r; }));
+    }
+    units.forEach((u, i) => {
+      const r = box.children[i], down = u.friend.active;
+      r.classList.toggle('down', down || u.out);
+      r.style.setProperty('--hp', String(u.out ? 0 : down ? u.friend.left / u.friend.max : u.mate.health.ratio));
+    });
   }
 
   showMansour(on, quest = 'find') {
@@ -473,6 +492,8 @@ export class HUD {
     };
     marker(game.zone.targetCenter ?? game.zone.center, '#3ff0dc');
     if (game.airdrop?.active) marker(game.airdrop.pos, '#f2c14e');
+    const ord = game.duo?.active && game.duo.command;
+    if (ord) marker(ord.bot?.pos ?? ord, '#4dffe3');
     const hill = game.octaRun?.clash?.hill;
     if (hill) marker(hill, '#ffffff');
     if (game.guardian?.alive) marker(game.guardian.pos, '#ff9b5a');
@@ -573,10 +594,11 @@ export class HUD {
       ctx.fillStyle = '#ff9b5a'; ctx.strokeStyle = '#2a1408'; ctx.lineWidth = 1.5;
       ctx.fillRect(dx * k - 4.5, dz * k - 4.5, 9, 9); ctx.strokeRect(dx * k - 4.5, dz * k - 4.5, 9, 9);
     }
-    const mate = game.duo?.active && !game.duo.out && !game.player.inPlane ? game.duo.mate : null;
-    if (mate) {
+    for (const u of game.duo?.active && !game.player.inPlane ? game.duo.crew : []) {
+      if (u.out) continue;
+      const mate = u.mate;
       const dx = wx(mate.pos.x), dz = wz(mate.pos.z), r = Math.hypot(dx, dz), k = r > c - 6 ? (c - 6) / r : 1;
-      ctx.fillStyle = game.duo.friend.active ? '#ff8a8a' : '#4dffe3'; ctx.strokeStyle = '#0b1038'; ctx.lineWidth = 1.5;
+      ctx.fillStyle = u.friend.active ? '#ff8a8a' : `#${u.who.color.toString(16).padStart(6, '0')}`; ctx.strokeStyle = '#0b1038'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(dx * k, dz * k, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();

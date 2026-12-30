@@ -14,6 +14,7 @@ export const TABS = [
     { k: 'sky', type: 'seg' },
     { k: 'brightness', type: 'range', pct: true },
     { k: 'autoSmooth', type: 'toggle' },
+    { k: 'replays', type: 'toggle' },
     { k: 'showFps', type: 'toggle' },
   ] },
   { id: 'controls', items: [

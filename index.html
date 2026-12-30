@@ -45,6 +45,7 @@
   <div id="respawn" class="hidden"><small data-i18n="clashBack">العودة خلال</small><b id="respawn-n">3</b></div>
   <div id="boss" class="hidden"><span data-i18n="bot_Guardian">حارس الرمال</span><div><i id="boss-hp"></i></div></div>
   <div id="mate-card" class="hidden"><span id="mate-name" data-i18n="bot_Meera">ميرة</span><div><i id="mate-hp"></i></div><small id="mate-state"></small></div>
+  <div id="crew" class="hidden"></div>
   <div id="revive" class="hidden" role="status"><b id="revive-text"></b><div><i id="revive-fill"></i></div></div>
   <div id="power-key" class="hidden"><b>V</b><span></span></div>
   <div id="toast-stack" aria-live="polite"></div>
@@ -120,6 +121,7 @@
       <button class="tbtn b-crouch" data-action="crouch" aria-label="crouch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l6 6 6-6"/><path d="M5 18h14"/></svg></button>
       <button class="tbtn b-reload ctx-off" data-action="reload" aria-label="reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
       <button class="tbtn b-grenade ctx-off grenade-btn" data-action="grenade" id="btn-grenade" aria-label="grenade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="11" cy="14.5" rx="6" ry="7"/><path d="M9 7.5h4V5H9z"/><path d="M13 5.5l4-2"/><path d="M5.5 13h11M5.5 16h11"/></svg><em id="grenade-count">0</em></button>
+      <button class="tbtn b-ping ctx-off" data-action="ping" id="btn-ping" aria-label="order"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.800-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300" fill="currentColor"/></svg></button>
       <button class="tbtn b-power" data-action="power" id="btn-power" aria-label="OCTA power"><span class="pw-ic" data-p="pulse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M7.4 16.6a6.5 6.5 0 0 1 0-9.2M16.6 7.4a6.5 6.5 0 0 1 0 9.2M4.6 19.4a10.5 10.5 0 0 1 0-14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg></span><span class="pw-ic" data-p="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 19.5 6v5.6c0 4.6-3 8-7.5 9.6-4.5-1.6-7.5-5-7.5-9.6V6z"/><path d="M12 7.5v8.5M8 11.5h8"/></svg></span><span class="pw-ic" data-p="leap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19c1-7 5-12 13-13"/><path d="M12 4.5l5.5 1.2-1.8 5.3"/><path d="M4 12.5c1.5-3 3-4.8 5-6M11 20c.5-3.5 2-6 4.5-8"/></svg></span><em id="power-stars"></em></button>
     </div>
     <button class="tbtn b-firel" data-action="firel" id="btn-firel" aria-label="fire (left)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
@@ -129,6 +131,8 @@
   <button id="btn-eject" class="eject-btn hidden" type="button"><span id="eject-label">قفز</span></button>
   <div id="conceal-chip" class="hidden" aria-hidden="true">👁 <span data-i18n="concealed">مختبئ</span></div>
 </div>
+
+<div id="replay-tag" class="hidden"><b data-i18n="replay"></b><button type="button" id="replay-skip" data-i18n="skip"></button></div>
 
 <!-- ============ SPLASH ============ -->
 <div id="splash" class="screen overlay">
@@ -168,6 +172,7 @@
     <div class="mode-pick" id="mode-pick" role="group">
       <button type="button" data-mode="fall" data-i18n="modeFall">السقوط</button>
       <button type="button" data-mode="duo" data-i18n="modeDuo">الثنائي</button>
+      <button type="button" data-mode="squad" data-i18n="modeSquad">الفرقة</button>
       <button type="button" data-mode="clash" data-i18n="modeClash">المواجهة</button>
       <button type="button" data-mode="control" data-i18n="modeControl">السيطرة</button>
       <button type="button" data-mode="range" data-i18n="modeRange">التدريب</button>
@@ -212,6 +217,10 @@
     <section class="side-card" id="clash-card" hidden>
       <h3 data-i18n="clashTitle">المواجهة</h3>
       <p data-i18n="clashRules"></p>
+    </section>
+    <section class="side-card" id="squad-card" hidden>
+      <h3 data-i18n="modeSquad"></h3>
+      <p data-i18n="squadRules"></p>
     </section>
     <section class="side-card" id="duo-card" hidden>
       <h3 data-i18n="duoTitle">الثنائي</h3>

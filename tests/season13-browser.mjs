@@ -12,7 +12,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/`); await page.waitForFunction(() => globalThis.OCTAFALL);
   await ev(() => { const S = OCTAFALL; S.profile.data.storySeen = S.profile.data.tutorialDone = true; S.goMenu(); }); await page.waitForTimeout(400);
   await page.locator('[data-mode=range]').tap();
-  ok('four modes fit, and the range explains itself', await page.isVisible('#range-card') && !(await page.isVisible('#drop-card')) && await ev(() => { const b = document.getElementById('mode-pick').getBoundingClientRect(); return [...document.querySelectorAll('#mode-pick button')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= b.right + 1 && x.getBoundingClientRect().left >= b.left - 1) && b.height < 50; }));
+  ok('four modes fit, and the range explains itself', await page.isVisible('#range-card') && !(await page.isVisible('#drop-card')) && await ev(() => { const b = document.getElementById('mode-pick').getBoundingClientRect(); return [...document.querySelectorAll('#mode-pick button')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= b.right + 1 && x.getBoundingClientRect().left >= b.left - 1) && b.height < 80; }));
   ok('the lobby shows a rank', (await page.textContent('#lv-rank')).includes('رمل'), await page.textContent('#lv-rank'));
   await shot('lobby'); await page.waitForTimeout(350); await page.locator('#btn-play').tap(); await page.waitForTimeout(500);
   const r = await ev(() => { const g = OCTAFALL.game, real = g.update.bind(g); g.update = () => {}; globalThis.step = (s, o = {}, each) => { for (let t = 0; t < s; t += 1 / 30) { real(1 / 30, { moveX: 0, moveZ: 0, lookDX: 0, lookDY: 0, ...o }); each?.(); } };

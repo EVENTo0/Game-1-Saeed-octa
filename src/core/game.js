@@ -21,7 +21,8 @@ import { EffectsSystem } from '../combat/effects.js';
 import { traceShot, spreadDir } from '../combat/hitscan.js';
 import { computeAimAssist, viewFromPlayer } from '../combat/aimAssist.js';
 import { wearHat } from '../player/hats.js';
-import { Duo, bodyAngle } from '../octa/duo.js';
+import { Replay } from './replay.js';
+import { Duo, CREW, bodyAngle } from '../octa/duo.js';
 import { LEVELS } from './levels.js';
 import { Guardian, GUARD } from '../octa/guardian.js';
 import { buildGuardianView } from '../octa/guardianView.js';
@@ -66,6 +67,19 @@ const QUALITY = {
 /** Sun direction, shared by the light and the sky shader so they agree. */
 // Late-afternoon sun: lower and warmer, so buildings throw long readable shadows.
 const SUN_DIR = { x: 0.52, y: 0.46, z: 0.34 };
+
+/** Where the crew has been sent: a ring, a chevron and a thin beam. */
+function buildOrderMark(scene) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0x4dffe3, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const root = new THREE.Group(); root.visible = false; scene.add(root);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.5, 32).rotateX(-Math.PI / 2), mat), pin = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4).rotateX(Math.PI), mat);
+  root.add(ring, pin);
+  return { root, update(c, t) {
+    root.visible = !!c; if (!c) return;
+    const q = c.bot ? c.bot.pos : c; root.position.set(q.x, (c.bot?.pos.y ?? 0) + 0.12, q.z);
+    mat.color.setHex(c.bot ? 0xff7a4a : 0x4dffe3); ring.visible = !c.bot; pin.position.y = (c.bot ? 2.7 : 2) + Math.sin(t * 4) * 0.15; pin.rotation.y = t * 2;
+  } };
+}
 
 export class Game {
   constructor(canvas, { audio, hud, i18n, quality = 'med', mobile = false } = {}) {
@@ -123,6 +137,9 @@ export class Game {
     this._resTimer = 0;
     this.octaRun = new OctaRuntime(this);
     this.duo = new Duo(this);
+    this.wing = [new Duo(this, CREW.hamad, this.duo), new Duo(this, CREW.shamma, this.duo)];
+    this.tape = new Replay(this);
+    this.orderMark = buildOrderMark(this.scene);
     this.range = new Range(this);
     this.guardian = new Guardian();
     this.guardianView = buildGuardianView(this.scene);
@@ -499,13 +516,17 @@ export class Game {
 
     this.bots.forEach((b) => { b.skill = this.level.skill; });
     this.octaRun.start({ power: opts.power, clash, control });
-    this.duo.start(opts.mode === 'duo');
+    const squad = opts.mode === 'squad';
+    this.duo.start(opts.mode === 'duo' || squad);
+    this.wing.forEach((w) => w.start(squad));
+    if (squad) this._formSquads();
+    this.tape.reset();
     this.range.start(range);
     if (range) this.octaRun.starfall.reset(Infinity);
     this.guardian.reset();
     this._guardAt = clash || range || opts.signal ? Infinity : GUARD.at;
     this.storm.reset(!clash && !range && !opts.signal, this.rng);
-    this.stats.mode = range ? 'range' : control ? 'control' : clash ? 'clash' : this.duo.active ? 'duo' : 'fall';
+    this.stats.mode = range ? 'range' : control ? 'control' : clash ? 'clash' : squad ? 'squad' : this.duo.active ? 'duo' : 'fall';
     if (clash) this.quest = { state: 'done' };        // no errands in the arena
     this.state = MatchState.PLAYING;
     if(opts.signal)this._spreadBotsFrom(this.player.pos,0);
@@ -885,7 +906,10 @@ export class Game {
     for (let i = 0; i < steps; i++) this.player.update(dt / steps, i ? { ...pin, jump: false } : pin, this.colliders);
     if (p.vehicle) this._updateDriving(dt, input);
     this.octaRun.update(dt, input);
+    if (input.ping) this.duo.order();
     this.duo.update(dt);
+    this.wing.forEach((w) => w.update(dt));
+    this._keepSquads();
     const held = this.player.inventory.weapon;
     this.player.scopeFov = this.player.aiming && held?.def.scope && !held.reloading ? held.def.scope.fov : 0;
     this.player.concealed = this.player.crouching && (this.map.bushes ?? []).some(
@@ -1073,6 +1097,7 @@ export class Game {
   }
 
   _updateVisualsOnly(dt) {
+    this.replay = this.tape.step(dt);          // on a win: the last elimination, once more
     if (this.state === MatchState.WON && this.timeScale < 1) this.timeScale = Math.min(1, this.timeScale + dt * 1.6);
     // player model
     const p = this.player;
@@ -1154,7 +1179,7 @@ export class Game {
     const w = p.inventory.weapon;
     const anim = this.playerAnim;
     if (!p.alive) anim.play(AnimState.DEATH);
-    else if (this.state === MatchState.WON) anim.play(AnimState.VICTORY);
+    else if (this.state === MatchState.WON && !this.replay) anim.play(AnimState.VICTORY);
     else if (anim.oneShot <= 0) {
       anim.play(resolveState({
         alive: p.alive, reloading: !!w?.reloading, firing: false,
@@ -1162,7 +1187,7 @@ export class Game {
       }));
     }
     // these interrupt a reload or a flinch
-    if (p.alive && this.state !== MatchState.WON) {
+    if (p.alive && (this.state !== MatchState.WON || this.replay)) {
       if (p.downed) anim.play(AnimState.DOWNED);
       else if (p.vehicle) anim.play(AnimState.SIT);
       else if (p.dropping) anim.play(p.chute ? AnimState.CHUTE : AnimState.FALL);
@@ -1205,7 +1230,7 @@ export class Game {
     this.mansourAnim.update(dt, { speed: 0 });
     this.mansour.pot.visible = lobby ? this.cinematic?.panel === 0 : this.quest?.state === 'done';
     this.storyDallah.visible = this.cinematic?.panel === 2;
-    this.lootView.group.visible = !lobby;
+    this.lootView.group.visible = !lobby && !this.replay;        // the replay must not give away what he drops
 
     this.zoneVisual.update(this.zone);
     this.lootView.sync(this.loot.items);
@@ -1215,6 +1240,7 @@ export class Game {
     if (!this.cinematic && this.cam.camera.view?.enabled) this.cam.camera.clearViewOffset();
     if (this.cinematic) this._cinematicCamera(dt);
     else if (this.state === MatchState.IDLE) this._showcaseCamera();
+    else if (this.replay) this.tape.camera(this.cam.camera);
     else if (this.state === MatchState.WON) this._victoryCamera(dt);
     else this.cam.update(dt, this.player, this.colliders);
     // Follow the player so the shadow frustum stays tight (= sharp shadows on a
@@ -1229,7 +1255,8 @@ export class Game {
     this.sky.uniforms.uTime.value = this.time;
     this.octaRun.draw(dt);
     this.guardianView.update(this.guardian, dt, this.time, !lobby);
-    this.duo.draw(dt);
+    this.duo.draw(dt); this.wing.forEach((w) => w.draw(dt));
+    this.orderMark.update(this.duo.active ? this.duo.command : null, this.time);
     this.scenery.update(dt, this.cam.camera, this.time);
     this.world.animate(this.time);
   }
@@ -1320,7 +1347,7 @@ export class Game {
     o.position.z = damp(o.position.z, tz, k, dt);
     o.position.y = damp(o.position.y, ty, 6, dt);
     this.octaMood = Math.max(0, this.octaMood - dt);
-    const celebrating = this.state === MatchState.WON || this.octaMood > 0;
+    const celebrating = (this.state === MatchState.WON && !this.replay) || this.octaMood > 0;
     if(celebrating)o.rotation.y+=dt*5.5;
     else o.rotation.y+=Math.atan2(Math.sin(p.yaw-o.rotation.y),Math.cos(p.yaw-o.rotation.y))*(1-Math.exp(-5*dt));
     this.octa.rig.head.rotation.z=.105*Math.sin(this.time*1.85);
@@ -1405,6 +1432,7 @@ export class Game {
       const dir = spreadDir(baseDir, spread, this.rng);
       const hit = traceShot(origin, dir, this.colliders, targets, def);
       this.effects.tracer(muzzle, hit.point, true);
+      this.tape.shot(muzzle, hit.point);
       if (hit.kind === 'actor') {
         const bot = this.bots.find((b) => b.id === hit.targetId);
         if (hit.targetId === 'guardian') { this._hitGuardian(hit.damage, hit.zone, hit.point, true); this.effects.impact(hit.point, false); connected = true; continue; }
@@ -1449,7 +1477,7 @@ export class Game {
       }
       return;
     }
-    const mate = this.duo.up && this.duo.landed ? [this.duo.mate] : [];
+    const mate = this.duo.active ? this.duo.fighters : [];
     const prey = p.alive && !p.downed && !p.inPlane && !p.dropping && !this.octaRun.protected ? [p, ...mate] : mate;
     if (G.awake) for (const b of this.bots) if (b.alive) prey.push(b);
     for (const e of G.update(this.freezeBots && !this.guardAwakeInTests ? 0 : dt, { prey, colliders: this.colliders })) {
@@ -1472,8 +1500,8 @@ export class Game {
     this.cam.addShake(Math.max(0, 0.9 - pd / 45));
     this._heard(pos, (s) => s.explosion(pd));
     const at = (a) => { const d = Math.hypot(a.pos.x - pos.x, a.pos.z - pos.z); return d > radius ? 0 : damage * (1 - 0.6 * Math.max(0, d / radius - 0.4) / 0.6); };
-    for (const b of [...this.bots, ...(this.duo.up ? [this.duo.mate] : [])]) {
-      const n = b.alive ? at(b) * (b === this.duo.mate ? 0.5 : 1) : 0;
+    for (const b of [...this.bots, ...(this.duo.active ? this.duo.fighters : [])]) {
+      const n = b.alive ? at(b) * (this.duo.unitOf(b) ? 0.5 : 1) : 0;
       if (n <= 0) continue;
       b.health.damage(n, this.time);
       if (!b.alive) this._onBotDeath(b, 'bot', null, G);
@@ -1538,6 +1566,41 @@ export class Game {
 
   /** Start of the ray through the middle of the screen. */
   aimOrigin() { return shoulderPoint(this.player, this.cam.shoulder, this.cam.eyeMode); }
+
+  /** The rival or the spot under the crosshair, for orders. */
+  lookingAt(reach) {
+    const from = this.aimOrigin(), dir = this.player.aimDir(), q = crosshairPoint(from, dir, this.colliders, this._targets(), reach);
+    const bot = this.bots.find((b) => b.alive && Math.hypot(b.pos.x - q.x, b.pos.z - q.z) < 1.1 && q.y > b.pos.y - 0.2 && q.y < b.pos.y + 2.2) ?? null;
+    let { x, z } = q;
+    if (!bot && dir.y < -0.01) { const t = (from.y - this.player.pos.y) / -dir.y; if (t < q.distance) { x = from.x + dir.x * t; z = from.z + dir.z * t; } }
+    const lim = this.map.half - 18;
+    return { bot, x: clamp(x, -lim, lim), z: clamp(z, -lim, lim) };
+  }
+
+  /** Squad: the nine rivals land and move as three squads of three. */
+  _formSquads() {
+    this.bots.forEach((b, i) => {
+      const k = Math.floor(i / 3), lead = this.bots[k * 3];
+      b.team = `s${k}`; b.leader = b === lead ? null : lead;
+      if (b === lead) return;
+      for (let n = 0; n < 24; n++) {
+        const a = this.rng() * Math.PI * 2, d = 3 + n * 0.4, x = lead.spawn.x + Math.cos(a) * d, z = lead.spawn.z + Math.sin(a) * d;
+        if (n < 23 && !this.octaRun.isClear(x, z, 0.6)) continue;
+        b.spawn = { x, z }; b.pos.x = x; b.pos.z = z; b.target = { x, z }; break;
+      }
+    });
+  }
+  /** Between fights a rival squad stays together; if its leader falls, the next one leads. */
+  _keepSquads() {
+    if (this.stats.mode !== 'squad') return;
+    for (const b of this.bots) {
+      if (!b.alive || !b.leader) continue;
+      if (!b.leader.alive) { b.leader = this.bots.find((o) => o !== b && o.alive && o.team === b.team && !o.leader) ?? null; if (!b.leader) continue; }
+      const l = b.leader.pos, d = Math.hypot(l.x - b.pos.x, l.z - b.pos.z);
+      if (!b.foe && d > 9) { b.target = { x: l.x, z: l.z }; b.retargetIn = 1; b.lootUntil = 0; b.hunting = d > 18; }
+      else if (!b.foe && b.leader.foe?.alive && !b.lastKnown && b.leader.foe === this.player) b.lastKnown = { x: this.player.pos.x, z: this.player.pos.z };
+    }
+  }
 
   /** Metres from Saeed to whatever is under the crosshair. */
   aimDistance() { return Math.round(crosshairPoint(this.aimOrigin(), this.player.aimDir(), this.colliders, this._targets()).distance); }
@@ -1605,7 +1668,9 @@ export class Game {
   botName(bot) { return bot ? this.i18n.t(`bot_${bot.name}`) : ''; }
 
   _onBotDeath(bot, cause, weaponId = null, killer = null, head = false) {
-    if (bot === this.duo.mate) { this.duo.mateDown(killer); return; }
+    const pal = this.duo.active && this.duo.unitOf(bot);
+    if (pal) { pal.mateDown(killer); return; }
+    this.tape.victim = bot; this.tape.byPlayer = cause === 'player';
     const t = (k) => this.i18n.t(k);
     const name = this.botName(bot);
     if (cause === 'player') {

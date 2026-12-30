@@ -80,6 +80,7 @@ export class TouchControls {
       case 'run': s.run = !s.run; btn.classList.toggle('toggled', s.run); break;
       case 'grenade': s.grenade = true; break;
       case 'power': s.power = true; break;
+      case 'ping': s.ping = true; break;
       default: break;
     }
   }
